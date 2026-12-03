@@ -20,7 +20,9 @@ y abrir <http://localhost:5181>.
 
 ## Cómo funciona
 
-- **+ Tienda**: nombre, dirección, tags y, debajo, los productos (Enter en el
+- **+ Tienda**: nombre, teléfono (opcional, con botón de WhatsApp), hasta 3
+  direcciones con su "Local" opcional para galerías (cada dirección es un pin),
+  tags y, debajo, los productos (Enter en el
   costo abre la fila del siguiente). Los productos se crean solos en la tabla
   la primera vez y después se sugieren al escribir; los nuevos muestran la
   marca "nuevo".

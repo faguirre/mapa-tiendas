@@ -110,9 +110,19 @@
       <label>Nombre
         <input name="nombre" required autocomplete="off" placeholder="Ej: Bodega Don Pepe" />
       </label>
-      <label>Dirección
-        <input name="direccion" required autocomplete="off" placeholder="Calle, número, comuna/ciudad" />
+      <label>Teléfono / WhatsApp <span class="opcional">(opcional)</span>
+        <input name="telefono" type="tel" inputmode="tel" autocomplete="off" placeholder="+56 9 1234 5678" />
       </label>
+
+      <fieldset class="direcciones-form">
+        <legend>Direcciones <span class="opcional">(hasta 3)</span></legend>
+        <div class="fila-encabezado fila-dir">
+          <span>Dirección</span><span>Local <span class="opcional">(galería)</span></span><span></span>
+        </div>
+        <div id="filas-direcciones"></div>
+        <button id="btn-dir" type="button" class="btn-secundario">+ Agregar otra dirección</button>
+      </fieldset>
+
       <label>Tags <span class="opcional">(opcional, separados por coma)</span>
         <input name="tags" autocomplete="off" placeholder="mayorista, barato" />
       </label>

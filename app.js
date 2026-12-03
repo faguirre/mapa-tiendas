@@ -1,4 +1,5 @@
 import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js';
+import { CODIGO_PAIS } from './config.js';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);
@@ -46,6 +47,26 @@ function leerCosto(texto) {
   return Number.isFinite(n) && n >= 0 ? n : NaN;
 }
 
+// Enlace de WhatsApp: "+56 9 1234 5678" o "9 1234 5678" (se le pone CODIGO_PAIS).
+function enlaceWhatsApp(telefono) {
+  const t = String(telefono ?? '').trim();
+  if (!t) return null;
+  let d = t.replace(/\D/g, '');
+  if (t.startsWith('00')) d = d.slice(2);
+  const internacional = t.startsWith('+') || t.startsWith('00') || (d.startsWith(CODIGO_PAIS) && d.length >= CODIGO_PAIS.length + 9);
+  if (!internacional) d = CODIGO_PAIS + d.replace(/^0+/, '');
+  return d.length >= 8 ? `https://wa.me/${d}` : null;
+}
+
+const htmlWhatsApp = (tienda) => {
+  const url = enlaceWhatsApp(tienda.telefono);
+  return url
+    ? `<a class="wa" href="${url}" target="_blank" rel="noopener">💬 WhatsApp ${esc(tienda.telefono)}</a>`
+    : '';
+};
+
+const textoDireccion = (d) => (d.local ? `${esc(d.direccion)} · <span class="local">Local ${esc(d.local)}</span>` : esc(d.direccion));
+
 // ---------- Mapa ----------
 const mapa = L.map('mapa', { zoomControl: true }).setView([-15, -65], 3);
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
@@ -54,7 +75,7 @@ L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
 }).addTo(mapa);
 const grupo = L.markerClusterGroup({ showCoverageOnHover: false, maxClusterRadius: 45 });
 mapa.addLayer(grupo);
-const marcadores = new Map(); // id de tienda -> marcador
+const marcadores = new Map(); // id de dirección -> marcador
 
 // Busca la dirección en OpenStreetMap (Nominatim). Prioriza la zona que se ve en el mapa.
 async function geocodificar(direccion) {
@@ -118,8 +139,9 @@ function tiendasFiltradas() {
 }
 
 // ---------- Dibujar ----------
-function htmlPopup(tienda) {
+function htmlPopup(tienda, dir) {
   const f = leerFiltros();
+  const otras = db.direccionesDe(tienda.id).filter((d) => d.id !== dir.id);
   const filas = db
     .productosDeTienda(tienda.id)
     .map((v) => {
@@ -133,12 +155,14 @@ function htmlPopup(tienda) {
     .join('');
   return `<div class="popup">
     <h3>${esc(tienda.nombre)}</h3>
-    <div class="dir">${esc(tienda.direccion)}</div>
-    ${tienda.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}
+    <div class="dir">${textoDireccion(dir)}</div>
+    ${otras.length ? `<div class="dir">También en:</div><ul class="otras">${otras.map((d) => `<li>${textoDireccion(d)}</li>`).join('')}</ul>` : ''}
+    ${htmlWhatsApp(tienda)}
+    <div>${tienda.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>
     ${filas ? `<table>${filas}</table>` : '<p class="vacio">Sin productos todavía.</p>'}
     <div class="botones">
       <button data-accion="editar" data-id="${tienda.id}">Editar / agregar productos</button>
-      <button data-accion="mover" data-id="${tienda.id}">Mover pin</button>
+      <button data-accion="mover" data-id="${tienda.id}" data-dir="${dir.id}">Mover pin</button>
       <button data-accion="borrar" data-id="${tienda.id}" class="peligro">Borrar</button>
     </div>
   </div>`;
@@ -159,9 +183,11 @@ function render() {
   grupo.clearLayers();
   marcadores.clear();
   for (const t of visibles) {
-    const m = L.marker([t.lat, t.lng], { title: t.nombre }).bindPopup(() => htmlPopup(t), { maxWidth: 320, minWidth: 240 });
-    marcadores.set(t.id, m);
-    grupo.addLayer(m);
+    for (const d of db.direccionesDe(t.id)) {
+      const m = L.marker([d.lat, d.lng], { title: t.nombre }).bindPopup(() => htmlPopup(t, d), { maxWidth: 320, minWidth: 240 });
+      marcadores.set(d.id, m);
+      grupo.addLayer(m);
+    }
   }
 
   // Lista.
@@ -179,9 +205,12 @@ function render() {
           const relevantes = f.producto ? prods.filter((v) => coincideProducto(f, v.producto.nombre)) : prods;
           const nombres = relevantes.slice(0, 4).map((v) => esc(v.producto.nombre)).join(', ');
           const extra = relevantes.length > 4 ? ` y ${relevantes.length - 4} más` : '';
+          const dirs = db.direccionesDe(t.id);
+          const masDirs = dirs.length > 1 ? ` <span class="chip">+${dirs.length - 1} dirección${dirs.length > 2 ? 'es' : ''}</span>` : '';
           return `<li data-id="${t.id}">
             <div class="nombre">${esc(t.nombre)}</div>
-            <div class="dir">${esc(t.direccion)}</div>
+            <div class="dir">${dirs[0] ? textoDireccion(dirs[0]) : ''}${masDirs}</div>
+            ${htmlWhatsApp(t)}
             ${prods.length ? `<div class="prods">${nombres}${extra}</div>` : ''}
             ${t.tags.map((tag) => `<span class="chip">${esc(tag)}</span>`).join('')}
           </li>`;
@@ -203,18 +232,20 @@ function render() {
 }
 
 function encuadrar(tiendas) {
-  if (!tiendas.length) return;
-  if (tiendas.length === 1) {
+  const puntos = tiendas.flatMap((t) => db.direccionesDe(t.id)).map((d) => [d.lat, d.lng]);
+  if (!puntos.length) return;
+  if (puntos.length === 1) {
     // Al abrir la app el mapa todavía no tiene zoom (getZoom() daría undefined).
     const zoomActual = mapa._loaded ? mapa.getZoom() : 0;
-    mapa.setView([tiendas[0].lat, tiendas[0].lng], Math.max(zoomActual, 15));
+    mapa.setView(puntos[0], Math.max(zoomActual, 15));
   } else {
-    mapa.fitBounds(L.latLngBounds(tiendas.map((t) => [t.lat, t.lng])), { padding: [40, 40], maxZoom: 16 });
+    mapa.fitBounds(L.latLngBounds(puntos), { padding: [40, 40], maxZoom: 16 });
   }
 }
 
-function mostrarTienda(id) {
-  const m = marcadores.get(id);
+// Abre el pin de una dirección (o el de la primera dirección de la tienda).
+function mostrarTienda(id, direccionId = null) {
+  const m = marcadores.get(direccionId ?? db.direccionesDe(id)[0]?.id);
   if (!m) return;
   cerrarPanelEnMovil();
   grupo.zoomToShowLayer(m, () => {
@@ -244,6 +275,37 @@ function agregarFila(nombre = '', costo = '') {
   filas.append(fila);
   return fila;
 }
+
+// Direcciones del formulario (hasta 3), cada una con su "Local" opcional.
+const filasDir = $('#filas-direcciones');
+const MAX_DIRECCIONES = 3;
+
+function actualizarBotonDir() {
+  $('#btn-dir').hidden = filasDir.children.length >= MAX_DIRECCIONES;
+}
+
+function agregarDireccion(d = {}) {
+  if (filasDir.children.length >= MAX_DIRECCIONES) return null;
+  const fila = document.createElement('div');
+  fila.className = 'fila-direccion';
+  if (d.id) fila.dataset.id = d.id;
+  fila.innerHTML = `
+    <input class="in-dir" autocomplete="off" placeholder="Calle, número, comuna/ciudad" value="${esc(d.direccion ?? '')}" />
+    <input class="in-local" autocomplete="off" placeholder="Ej: 214" value="${esc(d.local ?? '')}" />
+    <button type="button" class="btn-quitar" aria-label="Quitar dirección">✕</button>`;
+  filasDir.append(fila);
+  actualizarBotonDir();
+  return fila;
+}
+
+filasDir.addEventListener('click', (e) => {
+  if (!e.target.classList.contains('btn-quitar')) return;
+  e.target.closest('.fila-direccion').remove();
+  if (!filasDir.children.length) agregarDireccion();
+  actualizarBotonDir();
+});
+
+$('#btn-dir').addEventListener('click', () => agregarDireccion()?.querySelector('.in-dir').focus());
 
 // Marca "nuevo" los productos que todavía no están en la tabla.
 filas.addEventListener('input', (e) => {
@@ -278,10 +340,15 @@ function abrirFormulario(tienda = null) {
   $('#form-error').hidden = true;
   $('#dlg-titulo').textContent = tienda ? 'Editar tienda' : 'Nueva tienda';
   filas.innerHTML = '';
+  filasDir.innerHTML = '';
   if (tienda) {
     form.nombre.value = tienda.nombre;
-    form.direccion.value = tienda.direccion;
+    form.telefono.value = tienda.telefono;
     form.tags.value = tienda.tags.join(', ');
+    db.direccionesDe(tienda.id).forEach((d) => agregarDireccion(d));
+  }
+  if (!filasDir.children.length) agregarDireccion();
+  if (tienda) {
     for (const v of db.productosDeTienda(tienda.id)) {
       agregarFila(v.producto.nombre, v.costo == null ? '' : fmtNumero.format(v.costo));
     }
@@ -305,9 +372,21 @@ form.addEventListener('submit', async (e) => {
   $('#form-error').hidden = true;
 
   const nombre = form.nombre.value.trim();
-  const direccion = form.direccion.value.trim();
+  const telefono = form.telefono.value.trim();
   if (!nombre) return errorFormulario('Falta el nombre de la tienda.'), form.nombre.focus();
-  if (!direccion) return errorFormulario('Falta la dirección.'), form.direccion.focus();
+  if (telefono && !enlaceWhatsApp(telefono)) {
+    form.telefono.focus();
+    return errorFormulario('El teléfono parece incompleto. Escríbelo con código de país, ej: +56 9 1234 5678.');
+  }
+
+  const direcciones = [...filasDir.children]
+    .map((fila) => ({
+      id: fila.dataset.id ? Number(fila.dataset.id) : undefined,
+      direccion: fila.querySelector('.in-dir').value.trim(),
+      local: fila.querySelector('.in-local').value.trim(),
+    }))
+    .filter((d) => d.direccion);
+  if (!direcciones.length) return errorFormulario('Falta la dirección.'), filasDir.querySelector('.in-dir').focus();
 
   const tags = [...new Set(form.tags.value.split(',').map((t) => t.trim().toLowerCase()).filter(Boolean))];
 
@@ -324,16 +403,22 @@ form.addEventListener('submit', async (e) => {
     productos.push({ nombre: nombreProd, costo });
   }
 
-  // Ubicación: si la dirección no cambió al editar, se deja donde está.
-  const previa = editandoId ? db.tienda(editandoId) : null;
-  let punto = previa && previa.direccion === direccion ? { lat: previa.lat, lng: previa.lng } : null;
-
-  if (!punto) {
-    const btn = $('#btn-guardar');
+  // Ubicación de cada dirección: si no cambió al editar, se deja donde está.
+  const btn = $('#btn-guardar');
+  let buscadas = 0;
+  for (const d of direcciones) {
+    const previa = d.id ? db.direccion(d.id) : null;
+    if (previa && previa.direccion === d.direccion) {
+      Object.assign(d, { lat: previa.lat, lng: previa.lng });
+      continue;
+    }
+    // El buscador de OpenStreetMap pide no más de una búsqueda por segundo.
+    if (buscadas++) await new Promise((r) => setTimeout(r, 1100));
     btn.disabled = true;
     btn.textContent = 'Buscando la dirección…';
+    let punto = null;
     try {
-      punto = await geocodificar(direccion);
+      punto = await geocodificar(d.direccion);
     } catch (err) {
       console.warn(err);
     } finally {
@@ -341,21 +426,21 @@ form.addEventListener('submit', async (e) => {
       btn.textContent = 'Guardar y ubicar';
     }
     if (!punto) {
-      dlg.close();
-      punto = await pedirPuntoEnMapa(`No encontré "${direccion}". Toca el mapa donde está la tienda.`);
+      if (dlg.open) dlg.close();
+      punto = await pedirPuntoEnMapa(`No encontré "${d.direccion}". Toca el mapa donde está.`);
       if (!punto) {
         dlg.showModal(); // se canceló: vuelve al formulario con todo lo escrito
         return;
       }
     }
+    Object.assign(d, punto);
   }
 
-  const btn = $('#btn-guardar');
   btn.disabled = true;
   btn.textContent = 'Guardando…';
   let tienda;
   try {
-    tienda = await db.guardarTienda({ id: editandoId, nombre, direccion, tags, productos, ...punto });
+    tienda = await db.guardarTienda({ id: editandoId, nombre, telefono, tags, direcciones, productos });
   } catch (err) {
     if (!dlg.open) dlg.showModal();
     return errorFormulario(`No se pudo guardar: ${err.message}. Revisa tu conexión y vuelve a intentar.`);
@@ -384,15 +469,16 @@ async function accionPopup(btn) {
   if (btn.dataset.accion === 'editar') {
     abrirFormulario(tienda);
   } else if (btn.dataset.accion === 'mover') {
-    const punto = await pedirPuntoEnMapa(`Toca el lugar correcto de "${tienda.nombre}".`);
+    const dirId = Number(btn.dataset.dir);
+    const punto = await pedirPuntoEnMapa(`Toca el lugar correcto de "${tienda.nombre}" (${db.direccion(dirId)?.direccion ?? ''}).`);
     if (punto) {
       try {
-        await db.moverTienda(tienda.id, punto.lat, punto.lng);
+        await db.moverDireccion(dirId, punto.lat, punto.lng);
       } catch (err) {
         return alert(`No se pudo mover el pin: ${err.message}`);
       }
       render();
-      mostrarTienda(tienda.id);
+      mostrarTienda(tienda.id, dirId);
     }
   } else if (btn.dataset.accion === 'borrar') {
     if (confirm(`¿Borrar "${tienda.nombre}" y su lista de productos? Los productos siguen en la tabla.`)) {
@@ -407,6 +493,7 @@ async function accionPopup(btn) {
 }
 
 $('#lista-tiendas').addEventListener('click', (e) => {
+  if (e.target.closest('a')) return; // el enlace de WhatsApp se abre solo
   const li = e.target.closest('li[data-id]');
   if (li) mostrarTienda(Number(li.dataset.id));
 });

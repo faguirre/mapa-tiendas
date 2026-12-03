@@ -10,7 +10,7 @@ export const supabase = configurado ? createClient(SUPABASE_URL, SUPABASE_ANON_K
 // Datos de la versión anterior, que guardaba en el navegador.
 export const CLAVE_LOCAL = 'mapa-tiendas:v1';
 
-let estado = { tiendas: [], productos: [], tiendaProductos: [] };
+let estado = { tiendas: [], direcciones: [], productos: [], tiendaProductos: [] };
 
 // "Silla Gamer ", "silla gamer" y "sílla gamer" son el mismo producto.
 export function normalizar(texto) {
@@ -28,8 +28,9 @@ function revisar({ data, error }) {
 }
 
 // Supabase devuelve filas en snake_case; la app usa camelCase.
-const aTienda = (r) => ({
-  id: r.id, nombre: r.nombre, direccion: r.direccion, lat: r.lat, lng: r.lng, tags: r.tags ?? [], creada: r.creada,
+const aTienda = (r) => ({ id: r.id, nombre: r.nombre, telefono: r.telefono ?? '', tags: r.tags ?? [], creada: r.creada });
+const aDireccion = (r) => ({
+  id: r.id, tiendaId: r.tienda_id, direccion: r.direccion, local: r.local ?? '', lat: r.lat, lng: r.lng, orden: r.orden,
 });
 const aProducto = (r) => ({ id: r.id, nombre: r.nombre, creado: r.creado });
 const aVinculo = (r) => ({
@@ -83,13 +84,26 @@ async function idsDeProductos(nombres) {
 
 export const db = {
   async cargar() {
-    const [tiendas, productos, vinculos] = await Promise.all([todo('tiendas'), todo('productos'), todo('tienda_productos')]);
-    estado = { tiendas: tiendas.map(aTienda), productos: productos.map(aProducto), tiendaProductos: vinculos.map(aVinculo) };
+    const [tiendas, direcciones, productos, vinculos] = await Promise.all(
+      ['tiendas', 'direcciones', 'productos', 'tienda_productos'].map(todo),
+    );
+    estado = {
+      tiendas: tiendas.map(aTienda),
+      direcciones: direcciones.map(aDireccion),
+      productos: productos.map(aProducto),
+      tiendaProductos: vinculos.map(aVinculo),
+    };
   },
 
   tiendas: () => estado.tiendas,
 
   tienda: (id) => estado.tiendas.find((t) => t.id === id),
+
+  // Hasta 3 por tienda, en el orden del formulario.
+  direccionesDe: (tiendaId) =>
+    estado.direcciones.filter((d) => d.tiendaId === tiendaId).sort((a, b) => a.orden - b.orden),
+
+  direccion: (id) => estado.direcciones.find((d) => d.id === id),
 
   productos: () => [...estado.productos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
 
@@ -112,18 +126,34 @@ export const db = {
 
   tags: () => [...new Set(estado.tiendas.flatMap((t) => t.tags))].sort((a, b) => a.localeCompare(b, 'es')),
 
-  // Crea o edita una tienda con su lista de productos.
+  // Crea o edita una tienda con sus direcciones y su lista de productos.
+  // direcciones: [{ id?, direccion, local, lat, lng }] (1 a 3).
   // productos: [{ nombre, costo, agregado? }] (costo puede ser null).
   // Al editar, un producto que ya estaba conserva su fecha; los nuevos llevan la de hoy.
-  async guardarTienda({ id, nombre, direccion, lat, lng, tags, productos, creada }) {
+  async guardarTienda({ id, nombre, telefono, tags, direcciones, productos, creada }) {
     const ahora = new Date().toISOString();
-    const filaTienda = { nombre, direccion, lat, lng, tags };
+    const filaTienda = { nombre, telefono: telefono || null, tags };
     if (!id && creada) filaTienda.creada = creada;
 
     const fila = id
       ? revisar(await supabase.from('tiendas').update(filaTienda).eq('id', id).select().single())
       : revisar(await supabase.from('tiendas').insert(filaTienda).select().single());
     const tienda = aTienda(fila);
+
+    // Direcciones: se borran las quitadas antes de agregar (el máximo es 3).
+    const previas = db.direccionesDe(tienda.id);
+    const quedan = new Set(direcciones.map((d) => d.id).filter(Boolean));
+    const borrar = previas.filter((d) => !quedan.has(d.id)).map((d) => d.id);
+    if (borrar.length) revisar(await supabase.from('direcciones').delete().in('id', borrar));
+    const guardadas = [];
+    for (const [orden, d] of direcciones.entries()) {
+      const datos = { direccion: d.direccion, local: d.local || null, lat: d.lat, lng: d.lng, orden };
+      const r = previas.some((p) => p.id === d.id)
+        ? await supabase.from('direcciones').update(datos).eq('id', d.id).select().single()
+        : await supabase.from('direcciones').insert({ ...datos, tienda_id: tienda.id }).select().single();
+      guardadas.push(aDireccion(revisar(r)));
+    }
+    estado.direcciones = [...estado.direcciones.filter((d) => d.tiendaId !== tienda.id), ...guardadas];
 
     // Una fila por producto: si se repite en el formulario, gana la última.
     const ids = await idsDeProductos(productos.map((p) => p.nombre));
@@ -157,15 +187,16 @@ export const db = {
     return tienda;
   },
 
-  async moverTienda(id, lat, lng) {
-    revisar(await supabase.from('tiendas').update({ lat, lng }).eq('id', id));
-    const t = db.tienda(id);
-    if (t) Object.assign(t, { lat, lng });
+  async moverDireccion(id, lat, lng) {
+    revisar(await supabase.from('direcciones').update({ lat, lng }).eq('id', id));
+    const d = db.direccion(id);
+    if (d) Object.assign(d, { lat, lng });
   },
 
   async borrarTienda(id) {
-    revisar(await supabase.from('tiendas').delete().eq('id', id)); // sus productos por tienda se borran en cascada
+    revisar(await supabase.from('tiendas').delete().eq('id', id)); // direcciones y productos por tienda se borran en cascada
     estado.tiendas = estado.tiendas.filter((t) => t.id !== id);
+    estado.direcciones = estado.direcciones.filter((d) => d.tiendaId !== id);
     estado.tiendaProductos = estado.tiendaProductos.filter((tp) => tp.tiendaId !== id);
   },
 
@@ -185,8 +216,16 @@ export const db = {
       const productos = datos.tiendaProductos
         .filter((tp) => tp.tiendaId === t.id && nombreDe.has(tp.productoId))
         .map((tp) => ({ nombre: nombreDe.get(tp.productoId), costo: tp.costo ?? null, agregado: tp.agregado }));
+      // Los respaldos viejos traen una sola dirección dentro de la tienda.
+      const direcciones = Array.isArray(datos.direcciones)
+        ? datos.direcciones
+            .filter((d) => d.tiendaId === t.id)
+            .sort((a, b) => a.orden - b.orden)
+            .slice(0, 3)
+            .map(({ direccion, local, lat, lng }) => ({ direccion, local, lat, lng }))
+        : [{ direccion: t.direccion, local: '', lat: t.lat, lng: t.lng }];
       await db.guardarTienda({
-        nombre: t.nombre, direccion: t.direccion, lat: t.lat, lng: t.lng, tags: t.tags ?? [], creada: t.creada, productos,
+        nombre: t.nombre, telefono: t.telefono ?? '', tags: t.tags ?? [], creada: t.creada, direcciones, productos,
       });
       alAvanzar(++n, datos.tiendas.length);
     }

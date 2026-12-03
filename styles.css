@@ -159,8 +159,20 @@ input:focus, select:focus { outline: 2px solid var(--verde); outline-offset: -1p
 .dialogo h2 { font-size: 1.15rem; }
 .opcional { color: var(--suave); font-weight: 400; font-size: 0.8em; }
 
-.productos-form { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px 12px; margin: 0; }
-.productos-form legend { padding: 0 6px; font-weight: 600; font-size: 0.9rem; }
+.productos-form, .direcciones-form { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px 12px; margin: 0; }
+.productos-form legend, .direcciones-form legend { padding: 0 6px; font-weight: 600; font-size: 0.9rem; }
+.fila-encabezado.fila-dir, .fila-direccion {
+  display: grid; grid-template-columns: 1fr 110px 34px; gap: 6px; align-items: center;
+}
+#filas-direcciones { display: grid; gap: 6px; margin-bottom: 8px; }
+
+.wa {
+  display: inline-flex; align-items: center; gap: 4px; color: #128c4a; font-weight: 600;
+  text-decoration: none; font-size: 0.85rem;
+}
+.wa:hover { text-decoration: underline; }
+.popup .otras { font-size: 0.8rem; color: var(--suave); margin: 4px 0; padding-left: 16px; }
+.popup .local, .lista .local { color: var(--texto); font-weight: 600; }
 .fila-encabezado, .fila-producto {
   display: grid; grid-template-columns: 1fr 120px 34px; gap: 6px; align-items: center;
 }
@@ -207,5 +219,6 @@ input:focus, select:focus { outline: 2px solid var(--verde); outline-offset: -1p
   body.panel-cerrado .btn-yo { bottom: 132px; }
   .aviso { left: 50%; }
   .fila-encabezado, .fila-producto { grid-template-columns: 1fr 96px 30px; }
+  .fila-encabezado.fila-dir, .fila-direccion { grid-template-columns: 1fr 84px 30px; }
   .dialogo { width: 100vw; max-width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; margin: 0; }
 }
