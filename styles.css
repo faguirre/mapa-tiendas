@@ -82,11 +82,21 @@ input, select {
   color: var(--texto); background: #fff;
 }
 input:focus, select:focus { outline: 2px solid var(--verde); outline-offset: -1px; }
-.fila-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.fila-2 { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px; }
+.fila-2 label { min-width: 0; }
+
+/* Fechas: en iPhone el campo viene con su propio estilo, más alto, centrado y
+   más ancho que su columna. Se le quita y se alinea con los demás campos. */
+input[type="date"] {
+  -webkit-appearance: none; appearance: none;
+  display: block; min-width: 0; max-width: 100%; height: 42px; line-height: 22px; text-align: left;
+}
+input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; }
+input[type="date"]::-webkit-datetime-edit { padding: 0; }
 .atajos { display: flex; flex-wrap: wrap; gap: 6px; }
 .atajos button {
   border: 1px solid var(--borde); background: #fff; border-radius: 999px;
-  padding: 4px 10px; font-size: 0.8rem; cursor: pointer;
+  padding: 4px 10px; font-size: 0.8rem; cursor: pointer; color: var(--verde);
 }
 .atajos button:hover { border-color: var(--verde); color: var(--verde); }
 .enlace {
