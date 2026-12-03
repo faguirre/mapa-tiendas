@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#1f6f5c" />
+  <title>Mapa de tiendas</title>
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icono.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icono-192.png" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Tiendas" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <aside id="panel" class="panel">
+    <header class="panel-cabeza">
+      <h1>Mapa de tiendas</h1>
+      <button id="btn-panel" class="solo-movil btn-icono" aria-label="Mostrar u ocultar panel">☰</button>
+    </header>
+
+    <nav class="pestanas" role="tablist">
+      <button class="pestana activa" data-pestana="tiendas" role="tab">Tiendas</button>
+      <button class="pestana" data-pestana="productos" role="tab">Productos</button>
+    </nav>
+
+    <section id="pestana-tiendas" class="pestana-cuerpo">
+      <div class="filtros">
+        <label>Producto
+          <input id="f-producto" type="search" list="lista-productos" placeholder="Ej: silla gamer" autocomplete="off" />
+        </label>
+        <div class="fila-2">
+          <label>Agregado desde
+            <input id="f-desde" type="date" />
+          </label>
+          <label>hasta
+            <input id="f-hasta" type="date" />
+          </label>
+        </div>
+        <div class="atajos">
+          <button type="button" data-rango="hoy">Hoy</button>
+          <button type="button" data-rango="7">Últimos 7 días</button>
+          <button type="button" data-rango="30">Últimos 30 días</button>
+        </div>
+        <label>Tag
+          <select id="f-tag"><option value="">Todos</option></select>
+        </label>
+        <button id="btn-limpiar" type="button" class="enlace">Quitar filtros</button>
+      </div>
+
+      <p id="conteo" class="conteo"></p>
+      <ul id="lista-tiendas" class="lista"></ul>
+    </section>
+
+    <section id="pestana-productos" class="pestana-cuerpo" hidden>
+      <p class="ayuda">Se crean solos al agregarlos en una tienda. Toca uno para verlo en el mapa.</p>
+      <table class="tabla">
+        <thead><tr><th>Producto</th><th>Tiendas</th><th>Costo mín.</th></tr></thead>
+        <tbody id="tabla-productos"></tbody>
+      </table>
+    </section>
+
+    <footer class="panel-pie">
+      <button id="btn-exportar" type="button" class="enlace">Descargar respaldo</button>
+      <label class="enlace">Cargar respaldo
+        <input id="in-importar" type="file" accept="application/json,.json" hidden />
+      </label>
+    </footer>
+    <div class="panel-cuenta">
+      <span id="usuario"></span>
+      <button id="btn-salir" type="button" class="enlace">Salir</button>
+    </div>
+  </aside>
+
+  <main id="mapa" class="mapa"></main>
+
+  <div id="aviso-ubicar" class="aviso" hidden>
+    <span id="aviso-texto"></span>
+    <button id="btn-cancelar-ubicar" type="button">Cancelar</button>
+  </div>
+
+  <button id="btn-nueva" class="btn-flotante" type="button">+ Tienda</button>
+  <button id="btn-yo" class="btn-flotante btn-yo" type="button" aria-label="Ir a mi ubicación">◎</button>
+
+  <datalist id="lista-productos"></datalist>
+
+  <div id="pantalla-login" class="login" hidden>
+    <form id="form-login" class="login-caja" novalidate>
+      <h1>Mapa de tiendas</h1>
+      <p class="ayuda">Entra con tu correo para ver tus tiendas en el celular y en el computador.</p>
+      <label>Correo
+        <input name="email" type="email" autocomplete="email" required />
+      </label>
+      <label>Contraseña <span class="opcional">(mínimo 6 caracteres)</span>
+        <input name="password" type="password" autocomplete="current-password" minlength="6" required />
+      </label>
+      <p id="login-msg" class="error" hidden></p>
+      <button type="submit" class="btn-primario">Entrar</button>
+      <button id="btn-crear-cuenta" type="button" class="btn-secundario">Crear cuenta</button>
+    </form>
+  </div>
+
+  <dialog id="dlg-tienda" class="dialogo">
+    <form id="form-tienda" method="dialog" novalidate>
+      <h2 id="dlg-titulo">Nueva tienda</h2>
+
+      <label>Nombre
+        <input name="nombre" required autocomplete="off" placeholder="Ej: Bodega Don Pepe" />
+      </label>
+      <label>Dirección
+        <input name="direccion" required autocomplete="off" placeholder="Calle, número, comuna/ciudad" />
+      </label>
+      <label>Tags <span class="opcional">(opcional, separados por coma)</span>
+        <input name="tags" autocomplete="off" placeholder="mayorista, barato" />
+      </label>
+
+      <fieldset class="productos-form">
+        <legend>Productos</legend>
+        <div class="fila-encabezado">
+          <span>Producto</span><span>Costo <span class="opcional">(opcional)</span></span><span></span>
+        </div>
+        <div id="filas-productos"></div>
+        <button id="btn-fila" type="button" class="btn-secundario">+ Agregar producto</button>
+      </fieldset>
+
+      <p id="form-error" class="error" hidden></p>
+
+      <div class="acciones">
+        <button id="btn-cerrar" type="button" class="btn-secundario">Cancelar</button>
+        <button id="btn-guardar" type="submit" class="btn-primario">Guardar y ubicar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script type="module" src="app.js"></script>
+</body>
+</html>
