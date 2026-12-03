@@ -69,12 +69,12 @@ h1, h2 { margin: 0; }
 
 .pestana-cuerpo { flex: 1; overflow-y: auto; padding: 12px 16px; }
 
-.filtros { display: grid; gap: 10px; }
+.filtros { display: block; }
 .filtros summary {
   cursor: pointer; color: var(--verde); font-size: 0.9rem; font-weight: 600; padding: 2px 0;
 }
-.filtros[open] summary { margin-bottom: 4px; }
-.filtros[open] { display: grid; gap: 10px; }
+/* Safari no aplica grid ni gap directo en un <details>: va en este contenedor. */
+.filtros-cuerpo { display: grid; gap: 12px; padding-top: 10px; }
 #btn-limpiar { margin-top: 8px; }
 label { display: grid; gap: 4px; font-size: 0.85rem; color: var(--suave); }
 input, select {
