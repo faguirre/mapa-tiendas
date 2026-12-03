@@ -191,12 +191,17 @@ input[type="date"]::-webkit-datetime-edit { padding: 0; }
 .dialogo h2 { font-size: 1.15rem; }
 .opcional { color: var(--suave); font-weight: 400; font-size: 0.8em; }
 
-.productos-form, .direcciones-form { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px 12px; margin: 0; }
-.productos-form legend, .direcciones-form legend { padding: 0 6px; font-weight: 600; font-size: 0.9rem; }
+.productos-form, .direcciones-form, .links-form { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px 12px; margin: 0; }
+.productos-form legend, .direcciones-form legend, .links-form legend { padding: 0 6px; font-weight: 600; font-size: 0.9rem; }
 .fila-encabezado.fila-dir, .fila-direccion {
   display: grid; grid-template-columns: 1fr 110px 34px; gap: 6px; align-items: center;
 }
-#filas-direcciones { display: grid; gap: 6px; margin-bottom: 8px; }
+#filas-direcciones, #filas-links { display: grid; gap: 6px; margin-bottom: 8px; }
+.fila-link { display: grid; grid-template-columns: 1fr 34px; gap: 6px; align-items: center; }
+
+.links { display: flex; flex-wrap: wrap; gap: 4px 10px; margin: 3px 0; }
+.links a { color: var(--verde); font-size: 0.82rem; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.links a:hover { text-decoration: underline; }
 
 .wa {
   display: inline-flex; align-items: center; gap: 4px; color: #128c4a; font-weight: 600;

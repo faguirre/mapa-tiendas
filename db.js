@@ -28,7 +28,9 @@ function revisar({ data, error }) {
 }
 
 // Supabase devuelve filas en snake_case; la app usa camelCase.
-const aTienda = (r) => ({ id: r.id, nombre: r.nombre, telefono: r.telefono ?? '', tags: r.tags ?? [], creada: r.creada });
+const aTienda = (r) => ({
+  id: r.id, nombre: r.nombre, telefono: r.telefono ?? '', links: r.links ?? [], tags: r.tags ?? [], creada: r.creada,
+});
 const aDireccion = (r) => ({
   id: r.id, tiendaId: r.tienda_id, direccion: r.direccion, local: r.local ?? '', lat: r.lat, lng: r.lng, orden: r.orden,
 });
@@ -130,9 +132,9 @@ export const db = {
   // direcciones: [{ id?, direccion, local, lat, lng }] (1 a 3).
   // productos: [{ nombre, costo, agregado? }] (costo puede ser null).
   // Al editar, un producto que ya estaba conserva su fecha; los nuevos llevan la de hoy.
-  async guardarTienda({ id, nombre, telefono, tags, direcciones, productos, creada }) {
+  async guardarTienda({ id, nombre, telefono, links = [], tags, direcciones, productos, creada }) {
     const ahora = new Date().toISOString();
-    const filaTienda = { nombre, telefono: telefono || null, tags };
+    const filaTienda = { nombre, telefono: telefono || null, links, tags };
     if (!id && creada) filaTienda.creada = creada;
 
     const fila = id
@@ -225,7 +227,8 @@ export const db = {
             .map(({ direccion, local, lat, lng }) => ({ direccion, local, lat, lng }))
         : [{ direccion: t.direccion, local: '', lat: t.lat, lng: t.lng }];
       await db.guardarTienda({
-        nombre: t.nombre, telefono: t.telefono ?? '', tags: t.tags ?? [], creada: t.creada, direcciones, productos,
+        nombre: t.nombre, telefono: t.telefono ?? '', links: t.links ?? [], tags: t.tags ?? [], creada: t.creada,
+        direcciones, productos,
       });
       alAvanzar(++n, datos.tiendas.length);
     }

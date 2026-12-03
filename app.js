@@ -65,6 +65,42 @@ const htmlWhatsApp = (tienda) => {
     : '';
 };
 
+// Links: se acepta "instagram.com/tienda", "www.tienda.cl" o la dirección completa.
+function normalizarLink(texto) {
+  let t = String(texto ?? '').trim();
+  if (!t) return null;
+  if (!/^https?:\/\//i.test(t)) t = `https://${t}`;
+  try {
+    const u = new URL(t);
+    return u.hostname.includes('.') ? u.href : null;
+  } catch {
+    return null;
+  }
+}
+
+const REDES = [
+  [/(^|\.)instagram\.com$/, '📷', 'Instagram'],
+  [/(^|\.)tiktok\.com$/, '🎵', 'TikTok'],
+  [/(^|\.)(facebook|fb)\.com$/, '📘', 'Facebook'],
+  [/(^|\.)(youtube\.com|youtu\.be)$/, '▶️', 'YouTube'],
+  [/(^|\.)(x|twitter)\.com$/, '𝕏', 'X'],
+  [/(^|\.)mercadolibre\./, '🛒', 'Mercado Libre'],
+  [/(^|\.)(wa\.me|whatsapp\.com)$/, '💬', 'WhatsApp'],
+];
+
+function etiquetaLink(url) {
+  const host = new URL(url).hostname.replace(/^www\./, '');
+  const red = REDES.find(([re]) => re.test(host));
+  return red ? `${red[1]} ${red[2]}` : `🌐 ${host}`;
+}
+
+const htmlLinks = (tienda) =>
+  tienda.links.length
+    ? `<div class="links">${tienda.links
+        .map((u) => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(etiquetaLink(u))}</a>`)
+        .join('')}</div>`
+    : '';
+
 const textoDireccion = (d) => (d.local ? `${esc(d.direccion)} · <span class="local">Local ${esc(d.local)}</span>` : esc(d.direccion));
 
 // ---------- Mapa ----------
@@ -160,6 +196,7 @@ function htmlPopup(tienda, dir) {
     <div class="dir">${textoDireccion(dir)}</div>
     ${otras.length ? `<div class="dir">También en:</div><ul class="otras">${otras.map((d) => `<li>${textoDireccion(d)}</li>`).join('')}</ul>` : ''}
     ${htmlWhatsApp(tienda)}
+    ${htmlLinks(tienda)}
     <div>${tienda.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>
     ${filas ? `<table>${filas}</table>` : '<p class="vacio">Sin productos todavía.</p>'}
     <div class="botones">
@@ -226,6 +263,7 @@ function render() {
             <div class="nombre">${esc(t.nombre)}</div>
             <div class="dir">${dirs[0] ? textoDireccion(dirs[0]) : ''}${masDirs}</div>
             ${htmlWhatsApp(t)}
+            ${htmlLinks(t)}
             ${prods.length ? `<div class="prods">${nombres}${extra}</div>` : ''}
             ${t.tags.map((tag) => `<span class="chip">${esc(tag)}</span>`).join('')}
           </li>`;
@@ -322,6 +360,30 @@ filasDir.addEventListener('click', (e) => {
 
 $('#btn-dir').addEventListener('click', () => agregarDireccion()?.querySelector('.in-dir').focus());
 
+// Links del formulario (hasta 5).
+const filasLinks = $('#filas-links');
+const MAX_LINKS = 5;
+
+function agregarLink(url = '') {
+  if (filasLinks.children.length >= MAX_LINKS) return null;
+  const fila = document.createElement('div');
+  fila.className = 'fila-link';
+  fila.innerHTML = `
+    <input class="in-link" type="url" inputmode="url" autocomplete="off" placeholder="instagram.com/tienda" value="${esc(url)}" />
+    <button type="button" class="btn-quitar" aria-label="Quitar link">✕</button>`;
+  filasLinks.append(fila);
+  $('#btn-link').hidden = filasLinks.children.length >= MAX_LINKS;
+  return fila;
+}
+
+filasLinks.addEventListener('click', (e) => {
+  if (!e.target.classList.contains('btn-quitar')) return;
+  e.target.closest('.fila-link').remove();
+  $('#btn-link').hidden = filasLinks.children.length >= MAX_LINKS;
+});
+
+$('#btn-link').addEventListener('click', () => agregarLink()?.querySelector('.in-link').focus());
+
 // Marca "nuevo" los productos que todavía no están en la tabla.
 filas.addEventListener('input', (e) => {
   if (!e.target.classList.contains('in-nombre')) return;
@@ -356,9 +418,12 @@ function abrirFormulario(tienda = null) {
   $('#dlg-titulo').textContent = tienda ? 'Editar tienda' : 'Nueva tienda';
   filas.innerHTML = '';
   filasDir.innerHTML = '';
+  filasLinks.innerHTML = '';
+  $('#btn-link').hidden = false;
   if (tienda) {
     form.nombre.value = tienda.nombre;
     form.telefono.value = tienda.telefono;
+    tienda.links.forEach((u) => agregarLink(u));
     form.tags.value = tienda.tags.join(', ');
     db.direccionesDe(tienda.id).forEach((d) => agregarDireccion(d));
   }
@@ -392,6 +457,17 @@ form.addEventListener('submit', async (e) => {
   if (telefono && !enlaceWhatsApp(telefono)) {
     form.telefono.focus();
     return errorFormulario('El teléfono parece incompleto. Escríbelo con código de país, ej: +56 9 1234 5678.');
+  }
+
+  const links = [];
+  for (const entrada of filasLinks.querySelectorAll('.in-link')) {
+    if (!entrada.value.trim()) continue;
+    const url = normalizarLink(entrada.value);
+    if (!url) {
+      entrada.focus();
+      return errorFormulario(`"${entrada.value.trim()}" no parece un link. Ej: instagram.com/tienda o www.tienda.cl`);
+    }
+    if (!links.includes(url)) links.push(url);
   }
 
   const direcciones = [...filasDir.children]
@@ -455,7 +531,7 @@ form.addEventListener('submit', async (e) => {
   btn.textContent = 'Guardando…';
   let tienda;
   try {
-    tienda = await db.guardarTienda({ id: editandoId, nombre, telefono, tags, direcciones, productos });
+    tienda = await db.guardarTienda({ id: editandoId, nombre, telefono, links, tags, direcciones, productos });
   } catch (err) {
     if (!dlg.open) dlg.showModal();
     return errorFormulario(`No se pudo guardar: ${err.message}. Revisa tu conexión y vuelve a intentar.`);
