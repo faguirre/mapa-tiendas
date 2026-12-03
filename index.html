@@ -17,10 +17,26 @@
 </head>
 <body>
   <aside id="panel" class="panel">
-    <header class="panel-cabeza">
-      <h1>Mapa de tiendas</h1>
-      <button id="btn-panel" class="solo-movil btn-icono" aria-label="Mostrar u ocultar panel">☰</button>
+    <header id="panel-cabeza" class="panel-cabeza">
+      <span class="manija solo-movil" aria-hidden="true"></span>
+      <h1>Mapa de tiendas <span id="resumen" class="resumen"></span></h1>
+      <details id="menu" class="menu">
+        <summary class="btn-icono" aria-label="Menú">⋯</summary>
+        <div class="menu-caja">
+          <div id="usuario" class="menu-usuario"></div>
+          <button id="btn-exportar" type="button">Descargar respaldo</button>
+          <label class="menu-item">Cargar respaldo
+            <input id="in-importar" type="file" accept="application/json,.json" hidden />
+          </label>
+          <button id="btn-salir" type="button">Salir</button>
+        </div>
+      </details>
+      <button id="btn-panel" class="solo-movil btn-icono" type="button" aria-label="Mostrar u ocultar la lista">▴</button>
     </header>
+
+    <div class="buscador">
+      <input id="f-producto" type="search" list="lista-productos" placeholder="🔍 Buscar producto…" autocomplete="off" aria-label="Buscar producto" />
+    </div>
 
     <nav class="pestanas" role="tablist">
       <button class="pestana activa" data-pestana="tiendas" role="tab">Tiendas</button>
@@ -28,10 +44,8 @@
     </nav>
 
     <section id="pestana-tiendas" class="pestana-cuerpo">
-      <div class="filtros">
-        <label>Producto
-          <input id="f-producto" type="search" list="lista-productos" placeholder="Ej: silla gamer" autocomplete="off" />
-        </label>
+      <details id="mas-filtros" class="filtros">
+        <summary>Fechas y tags <span id="filtros-activos" class="chip" hidden></span></summary>
         <div class="fila-2">
           <label>Agregado desde
             <input id="f-desde" type="date" />
@@ -48,8 +62,8 @@
         <label>Tag
           <select id="f-tag"><option value="">Todos</option></select>
         </label>
-        <button id="btn-limpiar" type="button" class="enlace">Quitar filtros</button>
-      </div>
+      </details>
+      <button id="btn-limpiar" type="button" class="enlace" hidden>Quitar filtros</button>
 
       <p id="conteo" class="conteo"></p>
       <ul id="lista-tiendas" class="lista"></ul>
@@ -63,16 +77,6 @@
       </table>
     </section>
 
-    <footer class="panel-pie">
-      <button id="btn-exportar" type="button" class="enlace">Descargar respaldo</button>
-      <label class="enlace">Cargar respaldo
-        <input id="in-importar" type="file" accept="application/json,.json" hidden />
-      </label>
-    </footer>
-    <div class="panel-cuenta">
-      <span id="usuario"></span>
-      <button id="btn-salir" type="button" class="enlace">Salir</button>
-    </div>
   </aside>
 
   <main id="mapa" class="mapa"></main>

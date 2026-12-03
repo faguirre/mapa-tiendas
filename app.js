@@ -68,7 +68,9 @@ const htmlWhatsApp = (tienda) => {
 const textoDireccion = (d) => (d.local ? `${esc(d.direccion)} · <span class="local">Local ${esc(d.local)}</span>` : esc(d.direccion));
 
 // ---------- Mapa ----------
-const mapa = L.map('mapa', { zoomControl: true }).setView([-15, -65], 3);
+const mapa = L.map('mapa', { zoomControl: true, attributionControl: false }).setView([-15, -65], 3);
+L.control.attribution({ position: 'topright', prefix: false }).addTo(mapa);
+const esMovil = () => matchMedia('(max-width: 760px)').matches;
 L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
   attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
@@ -168,6 +170,13 @@ function htmlPopup(tienda, dir) {
   </div>`;
 }
 
+// En el celular el popup no puede quedar escondido detrás de la hoja de abajo.
+function opcionesPopup() {
+  const ancho = Math.min(320, innerWidth - 60);
+  const abajo = esMovil() ? $('#panel').offsetHeight + 16 : 16;
+  return { maxWidth: ancho, minWidth: Math.min(240, ancho), autoPanPaddingTopLeft: [16, 60], autoPanPaddingBottomRight: [16, abajo] };
+}
+
 function render() {
   // Sugerencias del formulario y del filtro.
   $('#lista-productos').innerHTML = db.productos().map((p) => `<option value="${esc(p.nombre)}"></option>`).join('');
@@ -184,7 +193,7 @@ function render() {
   marcadores.clear();
   for (const t of visibles) {
     for (const d of db.direccionesDe(t.id)) {
-      const m = L.marker([d.lat, d.lng], { title: t.nombre }).bindPopup(() => htmlPopup(t, d), { maxWidth: 320, minWidth: 240 });
+      const m = L.marker([d.lat, d.lng], { title: t.nombre }).bindPopup(() => htmlPopup(t, d), opcionesPopup());
       marcadores.set(d.id, m);
       grupo.addLayer(m);
     }
@@ -192,6 +201,12 @@ function render() {
 
   // Lista.
   const total = db.tiendas().length;
+  $('#resumen').textContent = total ? `· ${visibles.length === total ? total : `${visibles.length} de ${total}`}` : '';
+  const f0 = leerFiltros();
+  const activos = [f0.desde || f0.hasta, f0.tag].filter(Boolean).length;
+  $('#filtros-activos').hidden = !activos;
+  $('#filtros-activos').textContent = activos;
+  $('#btn-limpiar').hidden = !(activos || f0.producto);
   $('#conteo').textContent = total
     ? visibles.length === total
       ? `${total} tienda${total === 1 ? '' : 's'}`
@@ -541,16 +556,30 @@ function cambiarPestana(nombre) {
 }
 document.querySelectorAll('.pestana').forEach((b) => b.addEventListener('click', () => cambiarPestana(b.dataset.pestana)));
 
+// En el celular el panel es una hoja: cerrada muestra solo el título y el buscador.
 function alternarPanel(cerrar) {
-  const panel = $('#panel');
-  const cerrado = panel.classList.toggle('cerrado', cerrar);
-  document.body.classList.toggle('panel-cerrado', cerrado);
-  setTimeout(() => mapa.invalidateSize(), 250);
+  $('#panel').classList.toggle('cerrado', cerrar);
 }
 function cerrarPanelEnMovil() {
-  if (matchMedia('(max-width: 760px)').matches) alternarPanel(true);
+  if (esMovil()) alternarPanel(true);
 }
-$('#btn-panel').addEventListener('click', () => alternarPanel());
+$('#panel-cabeza').addEventListener('click', (e) => {
+  if (!esMovil() || e.target.closest('.menu')) return;
+  alternarPanel();
+});
+if (esMovil()) alternarPanel(true);
+
+// Los botones flotantes van justo encima de la hoja, mida lo que mida.
+new ResizeObserver(() =>
+  document.documentElement.style.setProperty('--alto-panel', `${$('#panel').offsetHeight}px`),
+).observe($('#panel'));
+
+// Menú ⋯: se cierra al tocar fuera o al elegir algo.
+document.addEventListener('click', (e) => {
+  const menu = $('#menu');
+  if (menu.open && (!menu.contains(e.target) || e.target.closest('.menu-caja button'))) menu.open = false;
+});
+$('#in-importar').addEventListener('click', () => ($('#menu').open = false));
 
 // ---------- Mi ubicación ----------
 function irAMiUbicacion(silencioso = false) {
