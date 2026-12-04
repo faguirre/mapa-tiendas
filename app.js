@@ -1,5 +1,5 @@
-import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261204c';
-import { CODIGO_PAIS } from './config.js?v=20261204c';
+import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261204d';
+import { CODIGO_PAIS } from './config.js?v=20261204d';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);
@@ -78,12 +78,15 @@ function enlaceWhatsApp(telefono) {
   return d.length >= 8 ? `https://wa.me/${d}` : null;
 }
 
-const htmlWhatsApp = (tienda) => {
-  const url = enlaceWhatsApp(tienda.telefono);
-  return url
-    ? `<a class="wa" href="${url}" target="_blank" rel="noopener">💬 WhatsApp ${esc(tienda.telefono)}</a>`
-    : '';
-};
+// Un enlace de WhatsApp por teléfono: "💬 Juan · +56 9 1234 5678" o "💬 WhatsApp +56 9 …".
+const htmlWhatsApp = (tienda) =>
+  tienda.contactos
+    .map((c) => {
+      const url = enlaceWhatsApp(c.telefono);
+      const texto = `💬 ${c.nombre ? `${esc(c.nombre)} ·` : 'WhatsApp'} ${esc(c.telefono)}`;
+      return url ? `<a class="wa" href="${url}" target="_blank" rel="noopener">${texto}</a>` : '';
+    })
+    .join('');
 
 // Links: se acepta "instagram.com/tienda", "www.tienda.cl" o la dirección completa.
 function normalizarLink(texto) {
@@ -411,6 +414,32 @@ filasDir.addEventListener('click', (e) => {
 
 $('#btn-dir').addEventListener('click', () => agregarDireccion()?.querySelector('.in-dir').focus());
 
+// Teléfonos del formulario (hasta 5), cada uno con nombre de contacto opcional.
+const filasTel = $('#filas-telefonos');
+const MAX_TELEFONOS = 5;
+
+function agregarTelefono(c = { telefono: '', nombre: '' }) {
+  if (filasTel.children.length >= MAX_TELEFONOS) return null;
+  const fila = document.createElement('div');
+  fila.className = 'fila-tel';
+  fila.innerHTML = `
+    <input class="in-contacto" autocomplete="off" placeholder="Nombre (opcional)" aria-label="Nombre del contacto" value="${esc(c.nombre)}" />
+    <input class="in-tel" type="tel" inputmode="tel" autocomplete="off" placeholder="+56 9 1234 5678" aria-label="Teléfono" value="${esc(c.telefono)}" />
+    <button type="button" class="btn-quitar" aria-label="Quitar teléfono">✕</button>`;
+  filasTel.append(fila);
+  $('#btn-tel').hidden = filasTel.children.length >= MAX_TELEFONOS;
+  return fila;
+}
+
+filasTel.addEventListener('click', (e) => {
+  if (!e.target.classList.contains('btn-quitar')) return;
+  e.target.closest('.fila-tel').remove();
+  if (!filasTel.children.length) agregarTelefono();
+  $('#btn-tel').hidden = filasTel.children.length >= MAX_TELEFONOS;
+});
+
+$('#btn-tel').addEventListener('click', () => agregarTelefono()?.querySelector('.in-contacto').focus());
+
 // Links del formulario (hasta 5).
 const filasLinks = $('#filas-links');
 const MAX_LINKS = 5;
@@ -470,14 +499,16 @@ function abrirFormulario(tienda = null) {
   filas.innerHTML = '';
   filasDir.innerHTML = '';
   filasLinks.innerHTML = '';
+  filasTel.innerHTML = '';
   $('#btn-link').hidden = false;
   if (tienda) {
     form.nombre.value = tienda.nombre;
-    form.telefono.value = tienda.telefono;
+    tienda.contactos.forEach((c) => agregarTelefono(c));
     tienda.links.forEach((u) => agregarLink(u));
     form.tags.value = tienda.tags.join(', ');
     db.direccionesDe(tienda.id).forEach((d) => agregarDireccion(d));
   }
+  if (!filasTel.children.length) agregarTelefono();
   if (!filasDir.children.length) agregarDireccion();
   if (tienda) {
     for (const v of db.productosDeTienda(tienda.id)) {
@@ -503,11 +534,22 @@ form.addEventListener('submit', async (e) => {
   $('#form-error').hidden = true;
 
   const nombre = form.nombre.value.trim();
-  const telefono = form.telefono.value.trim();
   if (!nombre) return errorFormulario('Falta el nombre de la tienda.'), form.nombre.focus();
-  if (telefono && !enlaceWhatsApp(telefono)) {
-    form.telefono.focus();
-    return errorFormulario('El teléfono parece incompleto. Escríbelo con código de país, ej: +56 9 1234 5678.');
+
+  const contactos = [];
+  for (const fila of filasTel.children) {
+    const telefono = fila.querySelector('.in-tel').value.trim();
+    const contacto = fila.querySelector('.in-contacto').value.trim();
+    if (!telefono) {
+      if (!contacto) continue;
+      fila.querySelector('.in-tel').focus();
+      return errorFormulario(`Falta el teléfono de ${contacto}.`);
+    }
+    if (!enlaceWhatsApp(telefono)) {
+      fila.querySelector('.in-tel').focus();
+      return errorFormulario(`El teléfono "${telefono}" parece incompleto. Escríbelo con código de país, ej: +56 9 1234 5678.`);
+    }
+    contactos.push({ telefono, nombre: contacto });
   }
 
   const links = [];
@@ -582,7 +624,7 @@ form.addEventListener('submit', async (e) => {
   btn.textContent = 'Guardando…';
   let tienda;
   try {
-    tienda = await db.guardarTienda({ id: editandoId, nombre, telefono, links, tags, direcciones, productos });
+    tienda = await db.guardarTienda({ id: editandoId, nombre, contactos, links, tags, direcciones, productos });
   } catch (err) {
     if (!dlg.open) dlg.showModal();
     return errorFormulario(`No se pudo guardar: ${err.message}. Revisa tu conexión y vuelve a intentar.`);

@@ -2,7 +2,7 @@
 // Al entrar se cargan todos los datos de la cuenta en memoria: las lecturas son
 // inmediatas y cada cambio se guarda primero en Supabase y después en memoria.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261204c';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261204d';
 
 export const configurado = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const supabase = configurado ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
@@ -29,7 +29,7 @@ function revisar({ data, error }) {
 
 // Supabase devuelve filas en snake_case; la app usa camelCase.
 const aTienda = (r) => ({
-  id: r.id, nombre: r.nombre, telefono: r.telefono ?? '', links: r.links ?? [], tags: r.tags ?? [], creada: r.creada,
+  id: r.id, nombre: r.nombre, contactos: leerContactos(r), links: r.links ?? [], tags: r.tags ?? [], creada: r.creada,
 });
 const aDireccion = (r) => ({
   id: r.id, tiendaId: r.tienda_id, direccion: r.direccion, local: r.local ?? '', lat: r.lat, lng: r.lng, orden: r.orden,
@@ -84,6 +84,16 @@ async function idsDeProductos(nombres) {
     estado.productos.push(...data.map(aProducto));
   }
   return nombres.map((n) => buscarProductoPorNombre(n).id);
+}
+
+// Teléfonos de la tienda: [{ telefono, nombre }]. Las filas y respaldos viejos traen solo "telefono".
+function leerContactos(r) {
+  if (Array.isArray(r.contactos) && r.contactos.length) {
+    return r.contactos
+      .map((c) => ({ telefono: String(c?.telefono ?? '').trim(), nombre: String(c?.nombre ?? '').trim() }))
+      .filter((c) => c.telefono);
+  }
+  return r.telefono ? [{ telefono: r.telefono, nombre: '' }] : [];
 }
 
 export const db = {
@@ -164,9 +174,10 @@ export const db = {
   // direcciones: [{ id?, direccion, local, lat, lng }] (1 a 3).
   // productos: [{ nombre, costo, agregado? }] (costo puede ser null).
   // Al editar, un producto que ya estaba conserva su fecha; los nuevos llevan la de hoy.
-  async guardarTienda({ id, nombre, telefono, links = [], tags, direcciones, productos, creada }) {
+  async guardarTienda({ id, nombre, contactos = [], links = [], tags, direcciones, productos, creada }) {
     const ahora = new Date().toISOString();
-    const filaTienda = { nombre, telefono: telefono || null, links, tags };
+    // "telefono" queda con el primero, para las copias viejas de la app.
+    const filaTienda = { nombre, contactos, telefono: contactos[0]?.telefono || null, links, tags };
     if (!id && creada) filaTienda.creada = creada;
 
     const fila = id
@@ -286,7 +297,7 @@ export const db = {
             .map(({ direccion, local, lat, lng }) => ({ direccion, local, lat, lng }))
         : [{ direccion: t.direccion, local: '', lat: t.lat, lng: t.lng }];
       const nueva = await db.guardarTienda({
-        nombre: t.nombre, telefono: t.telefono ?? '', links: t.links ?? [], tags: t.tags ?? [], creada: t.creada,
+        nombre: t.nombre, contactos: leerContactos(t).slice(0, 5), links: t.links ?? [], tags: t.tags ?? [], creada: t.creada,
         direcciones, productos,
       });
       idNuevo.set(t.id, nueva.id);
