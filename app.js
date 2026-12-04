@@ -1,5 +1,5 @@
-import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261204b';
-import { CODIGO_PAIS } from './config.js?v=20261204b';
+import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261204c';
+import { CODIGO_PAIS } from './config.js?v=20261204c';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);
@@ -275,9 +275,9 @@ function render() {
 
   // Lista.
   const total = db.tiendas().length;
-  const nTareas = tareasVisibles().length;
+  const nTareas = tareasVisibles().filter((t) => !t.hecha).length;
   $('#resumen').textContent = modoTareas
-    ? `· ${nTareas} tarea${nTareas === 1 ? '' : 's'}`
+    ? `· ${nTareas} pendiente${nTareas === 1 ? '' : 's'}`
     : total
       ? `· ${visibles.length === total ? total : `${visibles.length} de ${total}`}`
       : '';
@@ -748,8 +748,9 @@ function tareasVisibles() {
   ];
 }
 
+// En el mapa solo quedan los proveedores con tareas pendientes (las hechas no).
 function tiendasDeTareas() {
-  const ids = new Set(tareasVisibles().map((t) => t.tiendaId).filter(Boolean));
+  const ids = new Set(tareasVisibles().filter((t) => !t.hecha).map((t) => t.tiendaId).filter(Boolean));
   return db.tiendas().filter((t) => ids.has(t.id)).sort(porNombre);
 }
 
