@@ -1,5 +1,5 @@
-import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js';
-import { CODIGO_PAIS } from './config.js';
+import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261204b';
+import { CODIGO_PAIS } from './config.js?v=20261204b';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);

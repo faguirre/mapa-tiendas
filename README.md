@@ -50,3 +50,7 @@ baja un `.json`; **Cargar respaldo** agrega sus tiendas a la cuenta.
 | `styles.css` | el diseño (computador y celular) |
 | `app.js` | mapa, formulario, filtros |
 | `db.js` | dónde y cómo se guardan los datos |
+
+## Versión de los archivos
+
+Cada vez que se cambia `app.js`, `db.js`, `config.js` o `styles.css`, sube el número `?v=` en `index.html`, `app.js` y `db.js` (el mismo en todos), para que los navegadores no sigan usando la copia vieja.
