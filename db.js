@@ -189,6 +189,30 @@ export const db = {
     return tienda;
   },
 
+  // Cambia el nombre en todas las tiendas a la vez (es el mismo producto).
+  async renombrarProducto(id, nombre) {
+    const limpio = nombre.trim().replace(/\s+/g, ' ');
+    const otro = buscarProductoPorNombre(limpio);
+    if (otro && otro.id !== id) throw new Error(`ya existe un producto llamado "${otro.nombre}"`);
+    const { data, error } = await supabase
+      .from('productos')
+      .update({ nombre: limpio, nombre_normalizado: normalizar(limpio) })
+      .eq('id', id)
+      .select()
+      .single();
+    if (error) throw new Error(error.code === '23505' ? 'ya existe un producto con ese nombre' : error.message);
+    Object.assign(producto(id), aProducto(data));
+  },
+
+  // Solo se borra si no está en ninguna tienda (la base también lo impide).
+  async borrarProducto(id) {
+    const enUso = 'está en alguna tienda: primero sácalo de esas tiendas';
+    if (estado.tiendaProductos.some((tp) => tp.productoId === id)) throw new Error(enUso);
+    const { error } = await supabase.from('productos').delete().eq('id', id);
+    if (error) throw new Error(error.code === '23503' ? enUso : error.message);
+    estado.productos = estado.productos.filter((p) => p.id !== id);
+  },
+
   async moverDireccion(id, lat, lng) {
     revisar(await supabase.from('direcciones').update({ lat, lng }).eq('id', id));
     const d = db.direccion(id);

@@ -128,6 +128,15 @@ input[type="date"]::-webkit-datetime-edit { padding: 0; }
 .tabla td:nth-child(n+2), .tabla th:nth-child(n+2) { text-align: right; }
 
 .ayuda { font-size: 0.85rem; color: var(--suave); margin-top: 0; }
+.oculto { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.tabla td.acciones-prod { white-space: nowrap; text-align: right; width: 1%; padding-left: 8px; }
+.btn-mini {
+  background: none; border: 1px solid transparent; border-radius: 8px; cursor: pointer;
+  width: 34px; height: 34px; font-size: 0.95rem; line-height: 1;
+}
+.btn-mini:hover { border-color: var(--borde); background: #fff; }
+.tabla tr.editando { background: var(--verde-claro); cursor: default; }
+.in-renombrar { padding: 6px 8px; }
 .vacio { color: var(--suave); font-size: 0.9rem; }
 
 

@@ -276,12 +276,16 @@ function render() {
   $('#tabla-productos').innerHTML = resumen.length
     ? resumen
         .map(
-          (p) => `<tr data-nombre="${esc(p.nombre)}">
-            <td>${esc(p.nombre)}</td><td>${p.tiendas}</td><td>${fmtCosto(p.costoMin)}</td>
+          (p) => `<tr data-id="${p.id}" data-nombre="${esc(p.nombre)}">
+            <td class="col-nombre">${esc(p.nombre)}</td><td>${p.tiendas}</td><td>${fmtCosto(p.costoMin)}</td>
+            <td class="acciones-prod">
+              <button type="button" class="btn-mini" data-accion="renombrar" aria-label="Cambiar nombre">✏️</button>
+              ${p.tiendas ? '' : '<button type="button" class="btn-mini" data-accion="borrar-prod" aria-label="Borrar producto">🗑️</button>'}
+            </td>
           </tr>`,
         )
         .join('')
-    : '<tr><td colspan="3" class="vacio">Sin productos todavía.</td></tr>';
+    : '<tr><td colspan="4" class="vacio">Sin productos todavía.</td></tr>';
 }
 
 function encuadrar(tiendas) {
@@ -614,10 +618,58 @@ $('#btn-limpiar').addEventListener('click', () => {
   encuadrar(db.tiendas());
 });
 
-// Clic en un producto de la tabla: filtra el mapa por ese producto.
-$('#tabla-productos').addEventListener('click', (e) => {
-  const tr = e.target.closest('tr[data-nombre]');
+// Tabla de productos: ✏️ cambia el nombre, 🗑️ lo borra y tocar la fila
+// filtra el mapa por ese producto.
+function editarNombre(tr, id) {
+  const p = db.productos().find((x) => x.id === id);
+  tr.classList.add('editando');
+  tr.querySelector('.col-nombre').innerHTML = `<input class="in-renombrar" value="${esc(p.nombre)}" aria-label="Nuevo nombre" />`;
+  tr.querySelector('.acciones-prod').innerHTML = `
+    <button type="button" class="btn-mini" data-accion="guardar-nombre" aria-label="Guardar nombre">✅</button>
+    <button type="button" class="btn-mini" data-accion="cancelar-nombre" aria-label="Cancelar">✖️</button>`;
+  const entrada = tr.querySelector('.in-renombrar');
+  entrada.focus();
+  entrada.select();
+  entrada.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      guardarNombre(tr, id);
+    } else if (ev.key === 'Escape') {
+      render();
+    }
+  });
+}
+
+async function guardarNombre(tr, id) {
+  const nombre = tr.querySelector('.in-renombrar').value.trim();
+  if (!nombre) return alert('El nombre no puede quedar vacío.');
+  try {
+    await db.renombrarProducto(id, nombre);
+    render();
+  } catch (err) {
+    alert(`No se pudo cambiar el nombre: ${err.message}.`);
+  }
+}
+
+$('#tabla-productos').addEventListener('click', async (e) => {
+  const tr = e.target.closest('tr[data-id]');
   if (!tr) return;
+  const id = Number(tr.dataset.id);
+  const accion = e.target.closest('button[data-accion]')?.dataset.accion;
+  if (accion === 'renombrar') return editarNombre(tr, id);
+  if (accion === 'guardar-nombre') return guardarNombre(tr, id);
+  if (accion === 'cancelar-nombre') return render();
+  if (accion === 'borrar-prod') {
+    if (!confirm(`¿Borrar el producto "${tr.dataset.nombre}"?`)) return;
+    try {
+      await db.borrarProducto(id);
+      render();
+    } catch (err) {
+      alert(`No se pudo borrar: ${err.message}.`);
+    }
+    return;
+  }
+  if (tr.classList.contains('editando')) return;
   $('#f-producto').value = tr.dataset.nombre;
   cambiarPestana('tiendas');
   render();
