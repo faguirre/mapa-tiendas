@@ -41,6 +41,7 @@
     <nav class="pestanas" role="tablist">
       <button class="pestana activa" data-pestana="tiendas" role="tab">Tiendas</button>
       <button class="pestana" data-pestana="productos" role="tab">Productos</button>
+      <button class="pestana" data-pestana="tareas" role="tab">Tareas <span id="tareas-hoy" class="chip" hidden></span></button>
     </nav>
 
     <section id="pestana-tiendas" class="pestana-cuerpo">
@@ -79,6 +80,34 @@
       </table>
     </section>
 
+
+    <section id="pestana-tareas" class="pestana-cuerpo" hidden>
+      <form id="form-tarea" class="form-tarea" novalidate>
+        <input id="t-texto" autocomplete="off" placeholder="Nueva tarea, ej: ir a retirar los ventiladores" aria-label="Tarea" />
+        <div class="fila-2">
+          <label>Fecha
+            <input id="t-fecha" type="date" />
+          </label>
+          <label>Proveedor <span class="opcional">(opcional)</span>
+            <select id="t-tienda"><option value="">Sin proveedor</option></select>
+          </label>
+        </div>
+        <p id="t-error" class="error" hidden></p>
+        <div class="acciones-tarea">
+          <button id="btn-cancelar-tarea" type="button" class="btn-secundario" hidden>Cancelar</button>
+          <button id="btn-guardar-tarea" type="submit" class="btn-primario">Agregar tarea</button>
+        </div>
+      </form>
+
+      <div class="vista-tareas" role="group" aria-label="Qué tareas ver">
+        <button type="button" data-vista="hoy" class="activa">Hoy</button>
+        <button type="button" data-vista="fecha">Otra fecha</button>
+        <button type="button" data-vista="todas">Todas</button>
+      </div>
+      <input id="t-ver-fecha" type="date" aria-label="Ver las tareas de esta fecha" hidden />
+      <p id="msg-tarea" class="msg-ok" hidden></p>
+      <ul id="lista-tareas" class="lista-tareas"></ul>
+    </section>
   </aside>
 
   <main id="mapa" class="mapa"></main>

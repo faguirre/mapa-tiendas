@@ -10,7 +10,7 @@ export const supabase = configurado ? createClient(SUPABASE_URL, SUPABASE_ANON_K
 // Datos de la versión anterior, que guardaba en el navegador.
 export const CLAVE_LOCAL = 'mapa-tiendas:v1';
 
-let estado = { tiendas: [], direcciones: [], productos: [], tiendaProductos: [] };
+let estado = { tiendas: [], direcciones: [], productos: [], tiendaProductos: [], tareas: [] };
 
 // "Silla Gamer ", "silla gamer" y "sílla gamer" son el mismo producto.
 export function normalizar(texto) {
@@ -34,6 +34,8 @@ const aTienda = (r) => ({
 const aDireccion = (r) => ({
   id: r.id, tiendaId: r.tienda_id, direccion: r.direccion, local: r.local ?? '', lat: r.lat, lng: r.lng, orden: r.orden,
 });
+// fecha es "AAAA-MM-DD" (día local, sin hora).
+const aTarea = (r) => ({ id: r.id, texto: r.texto, fecha: r.fecha, tiendaId: r.tienda_id, hecha: r.hecha, creada: r.creada });
 const aProducto = (r) => ({ id: r.id, nombre: r.nombre, creado: r.creado });
 const aVinculo = (r) => ({
   tiendaId: r.tienda_id, productoId: r.producto_id, costo: r.costo == null ? null : Number(r.costo), agregado: r.agregado,
@@ -86,15 +88,45 @@ async function idsDeProductos(nombres) {
 
 export const db = {
   async cargar() {
-    const [tiendas, direcciones, productos, vinculos] = await Promise.all(
-      ['tiendas', 'direcciones', 'productos', 'tienda_productos'].map(todo),
+    const [tiendas, direcciones, productos, vinculos, tareas] = await Promise.all(
+      ['tiendas', 'direcciones', 'productos', 'tienda_productos', 'tareas'].map(todo),
     );
     estado = {
       tiendas: tiendas.map(aTienda),
       direcciones: direcciones.map(aDireccion),
       productos: productos.map(aProducto),
       tiendaProductos: vinculos.map(aVinculo),
+      tareas: tareas.map(aTarea),
     };
+  },
+
+  // ---------- Tareas ----------
+  tareas: () => estado.tareas,
+
+  async crearTarea({ texto, fecha, tiendaId }) {
+    const fila = revisar(
+      await supabase.from('tareas').insert({ texto, fecha, tienda_id: tiendaId ?? null }).select().single(),
+    );
+    const tarea = aTarea(fila);
+    estado.tareas.push(tarea);
+    return tarea;
+  },
+
+  // cambios: { texto?, fecha?, tiendaId?, hecha? }
+  async actualizarTarea(id, cambios) {
+    const fila = {};
+    if ('texto' in cambios) fila.texto = cambios.texto;
+    if ('fecha' in cambios) fila.fecha = cambios.fecha;
+    if ('tiendaId' in cambios) fila.tienda_id = cambios.tiendaId ?? null;
+    if ('hecha' in cambios) fila.hecha = cambios.hecha;
+    const tarea = aTarea(revisar(await supabase.from('tareas').update(fila).eq('id', id).select().single()));
+    estado.tareas = estado.tareas.map((t) => (t.id === id ? tarea : t));
+    return tarea;
+  },
+
+  async borrarTarea(id) {
+    revisar(await supabase.from('tareas').delete().eq('id', id));
+    estado.tareas = estado.tareas.filter((t) => t.id !== id);
   },
 
   tiendas: () => estado.tiendas,
@@ -223,6 +255,8 @@ export const db = {
     revisar(await supabase.from('tiendas').delete().eq('id', id)); // direcciones y productos por tienda se borran en cascada
     estado.tiendas = estado.tiendas.filter((t) => t.id !== id);
     estado.direcciones = estado.direcciones.filter((d) => d.tiendaId !== id);
+    // Sus tareas quedan sin tienda (en la base lo hace "on delete set null").
+    estado.tareas = estado.tareas.map((t) => (t.tiendaId === id ? { ...t, tiendaId: null } : t));
     estado.tiendaProductos = estado.tiendaProductos.filter((tp) => tp.tiendaId !== id);
   },
 
@@ -238,6 +272,7 @@ export const db = {
     }
     const nombreDe = new Map(datos.productos.map((p) => [p.id, p.nombre]));
     let n = 0;
+    const idNuevo = new Map(); // id de la tienda en el respaldo -> id nuevo
     for (const t of datos.tiendas) {
       const productos = datos.tiendaProductos
         .filter((tp) => tp.tiendaId === t.id && nombreDe.has(tp.productoId))
@@ -250,11 +285,16 @@ export const db = {
             .slice(0, 3)
             .map(({ direccion, local, lat, lng }) => ({ direccion, local, lat, lng }))
         : [{ direccion: t.direccion, local: '', lat: t.lat, lng: t.lng }];
-      await db.guardarTienda({
+      const nueva = await db.guardarTienda({
         nombre: t.nombre, telefono: t.telefono ?? '', links: t.links ?? [], tags: t.tags ?? [], creada: t.creada,
         direcciones, productos,
       });
+      idNuevo.set(t.id, nueva.id);
       alAvanzar(++n, datos.tiendas.length);
+    }
+    for (const tarea of datos.tareas ?? []) {
+      await db.crearTarea({ texto: tarea.texto, fecha: tarea.fecha, tiendaId: idNuevo.get(tarea.tiendaId) ?? null });
+      if (tarea.hecha) await db.actualizarTarea(estado.tareas.at(-1).id, { hecha: true });
     }
     return n;
   },

@@ -19,6 +19,26 @@ function fmtFecha(iso) {
   return d.toLocaleDateString(undefined, opciones);
 }
 
+// Fechas de tareas: "AAAA-MM-DD" como día local (sin desfase de zona horaria).
+const aFechaLocal = (s) => {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const sumarDias = (s, n) => {
+  const f = aFechaLocal(s);
+  f.setDate(f.getDate() + n);
+  return dia(f);
+};
+function nombreDia(s) {
+  if (s === hoy()) return 'Hoy';
+  if (s === sumarDias(hoy(), 1)) return 'Mañana';
+  if (s === sumarDias(hoy(), -1)) return 'Ayer';
+  const f = aFechaLocal(s);
+  const opciones = { weekday: 'short', day: 'numeric', month: 'short' };
+  if (f.getFullYear() !== new Date().getFullYear()) opciones.year = 'numeric';
+  return f.toLocaleDateString('es', opciones);
+}
+
 const fmtNumero = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
 const fmtCosto = (n) => (n == null ? '' : '$' + fmtNumero.format(n));
 
@@ -198,13 +218,26 @@ function htmlPopup(tienda, dir) {
     ${htmlWhatsApp(tienda)}
     ${htmlLinks(tienda)}
     <div>${tienda.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>
+    ${htmlTareasPopup(tienda)}
     ${filas ? `<table>${filas}</table>` : '<p class="vacio">Sin productos todavía.</p>'}
     <div class="botones">
+      <button data-accion="tarea" data-id="${tienda.id}">+ Tarea</button>
       <button data-accion="editar" data-id="${tienda.id}">Editar / agregar productos</button>
       <button data-accion="mover" data-id="${tienda.id}" data-dir="${dir.id}">Mover pin</button>
       <button data-accion="borrar" data-id="${tienda.id}" class="peligro">Borrar</button>
     </div>
   </div>`;
+}
+
+// En la pestaña Tareas, las tareas que se están viendo; si no, las pendientes.
+function htmlTareasPopup(tienda) {
+  const tareas = (pestanaActiva === 'tareas' ? tareasVisibles() : db.tareas().filter((t) => !t.hecha)).filter(
+    (t) => t.tiendaId === tienda.id,
+  );
+  if (!tareas.length) return '';
+  return `<div class="tareas-popup">${tareas
+    .map((t) => `<div class="${t.hecha ? 'hecha' : ''}">📝 ${esc(t.texto)} <span class="fecha">· ${esc(nombreDia(t.fecha))}</span></div>`)
+    .join('')}</div>`;
 }
 
 // En el celular el popup no puede quedar escondido detrás de la hoja de abajo.
@@ -224,11 +257,13 @@ function render() {
     '<option value="">Todos</option>' + db.tags().map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
   tagSel.value = db.tags().includes(tagActual) ? tagActual : '';
 
-  // Pines.
+  // Pines: en la pestaña Tareas, solo los proveedores de las tareas que se ven.
+  const modoTareas = pestanaActiva === 'tareas';
   const visibles = tiendasFiltradas();
+  const enMapa = modoTareas ? tiendasDeTareas() : visibles;
   grupo.clearLayers();
   marcadores.clear();
-  for (const t of visibles) {
+  for (const t of enMapa) {
     for (const d of db.direccionesDe(t.id)) {
       const m = L.marker([d.lat, d.lng], { title: t.nombre }).bindPopup(() => htmlPopup(t, d), opcionesPopup());
       marcadores.set(d.id, m);
@@ -238,7 +273,12 @@ function render() {
 
   // Lista.
   const total = db.tiendas().length;
-  $('#resumen').textContent = total ? `· ${visibles.length === total ? total : `${visibles.length} de ${total}`}` : '';
+  const nTareas = tareasVisibles().length;
+  $('#resumen').textContent = modoTareas
+    ? `· ${nTareas} tarea${nTareas === 1 ? '' : 's'}`
+    : total
+      ? `· ${visibles.length === total ? total : `${visibles.length} de ${total}`}`
+      : '';
   const f0 = leerFiltros();
   const activos = [f0.desde || f0.hasta, f0.tag].filter(Boolean).length;
   $('#filtros-activos').hidden = !activos;
@@ -286,6 +326,8 @@ function render() {
         )
         .join('')
     : '<tr><td colspan="4" class="vacio">Sin productos todavía.</td></tr>';
+
+  renderTareas();
 }
 
 function encuadrar(tiendas) {
@@ -561,7 +603,9 @@ async function accionPopup(btn) {
   const tienda = db.tienda(Number(btn.dataset.id));
   if (!tienda) return;
   mapa.closePopup();
-  if (btn.dataset.accion === 'editar') {
+  if (btn.dataset.accion === 'tarea') {
+    nuevaTareaPara(tienda.id);
+  } else if (btn.dataset.accion === 'editar') {
     abrirFormulario(tienda);
   } else if (btn.dataset.accion === 'mover') {
     const dirId = Number(btn.dataset.dir);
@@ -676,11 +720,226 @@ $('#tabla-productos').addEventListener('click', async (e) => {
   encuadrar(tiendasFiltradas());
 });
 
+// ---------- Tareas ----------
+let pestanaActiva = 'tiendas';
+let vistaTareas = 'hoy'; // 'hoy' | 'fecha' | 'todas'
+let editandoTareaId = null;
+const formTarea = $('#form-tarea');
+
+const fechaVista = () => (vistaTareas === 'hoy' ? hoy() : $('#t-ver-fecha').value || hoy());
+const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es');
+
+// Las tareas que se ven ahora. En "Hoy" también salen las pendientes de días anteriores.
+function tareasVisibles() {
+  const todas = db.tareas();
+  if (vistaTareas === 'todas') {
+    return [...todas].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hecha - b.hecha || a.id - b.id);
+  }
+  const f = fechaVista();
+  const atrasadas = vistaTareas === 'hoy' ? todas.filter((t) => !t.hecha && t.fecha < f) : [];
+  return [
+    ...atrasadas.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.id - b.id),
+    ...todas.filter((t) => t.fecha === f).sort((a, b) => a.hecha - b.hecha || a.id - b.id),
+  ];
+}
+
+function tiendasDeTareas() {
+  const ids = new Set(tareasVisibles().map((t) => t.tiendaId).filter(Boolean));
+  return db.tiendas().filter((t) => ids.has(t.id)).sort(porNombre);
+}
+
+function htmlTarea(t) {
+  const tienda = t.tiendaId ? db.tienda(t.tiendaId) : null;
+  const conFecha = vistaTareas !== 'todas' && t.fecha !== fechaVista();
+  const meta = [
+    conFecha ? `<span>📅 ${esc(nombreDia(t.fecha))}</span>` : '',
+    tienda ? `<button type="button" class="t-tienda" data-tienda="${tienda.id}">📍 ${esc(tienda.nombre)}</button>` : '',
+  ].join('');
+  return `<li class="tarea${t.hecha ? ' hecha' : ''}" data-id="${t.id}">
+    <input type="checkbox" class="t-check" ${t.hecha ? 'checked' : ''} aria-label="Marcar como hecha" />
+    <div>
+      <div class="t-texto">${esc(t.texto)}</div>
+      ${meta ? `<div class="t-meta">${meta}</div>` : ''}
+    </div>
+    <div class="t-botones">
+      <button type="button" class="btn-mini" data-accion="editar-tarea" aria-label="Editar tarea">✏️</button>
+      <button type="button" class="btn-mini" data-accion="borrar-tarea" aria-label="Borrar tarea">🗑️</button>
+    </div>
+  </li>`;
+}
+
+function renderTareas() {
+  const sel = $('#t-tienda');
+  const actual = sel.value;
+  sel.innerHTML =
+    '<option value="">Sin proveedor</option>' +
+    [...db.tiendas()].sort(porNombre).map((t) => `<option value="${t.id}">${esc(t.nombre)}</option>`).join('');
+  sel.value = db.tienda(Number(actual)) ? actual : '';
+
+  // En la pestaña, cuántas quedan pendientes para hoy (o atrasadas).
+  const pendientes = db.tareas().filter((t) => !t.hecha && t.fecha <= hoy()).length;
+  $('#tareas-hoy').hidden = !pendientes;
+  $('#tareas-hoy').textContent = pendientes;
+
+  const lista = tareasVisibles();
+  const f = fechaVista();
+  const hayAtrasadas = lista.some((t) => t.fecha < f && vistaTareas === 'hoy');
+  let html = '';
+  let grupoActual = null;
+  for (const t of lista) {
+    let grupo = null;
+    if (vistaTareas === 'todas') grupo = nombreDia(t.fecha);
+    else if (t.fecha < f) grupo = 'Pendientes de días anteriores';
+    else if (hayAtrasadas) grupo = nombreDia(f);
+    if (grupo && grupo !== grupoActual) {
+      html += `<li class="t-grupo${t.fecha < hoy() && !t.hecha && vistaTareas === 'hoy' ? ' atrasadas' : ''}">${esc(grupo)}</li>`;
+    }
+    grupoActual = grupo;
+    html += htmlTarea(t);
+  }
+  const cuando = vistaTareas === 'todas' ? '' : ['Hoy', 'Mañana', 'Ayer'].includes(nombreDia(f)) ? ` para ${nombreDia(f).toLowerCase()}` : ' para esa fecha';
+  $('#lista-tareas').innerHTML = html || `<li class="vacio">No hay tareas${cuando}.</li>`;
+}
+
+function limpiarFormTarea() {
+  editandoTareaId = null;
+  formTarea.reset();
+  $('#t-fecha').value = hoy();
+  $('#t-tienda').value = '';
+  $('#btn-guardar-tarea').textContent = 'Agregar tarea';
+  $('#btn-cancelar-tarea').hidden = true;
+  $('#t-error').hidden = true;
+  formTarea.classList.remove('editando');
+}
+
+function avisoTarea(texto) {
+  const p = $('#msg-tarea');
+  p.textContent = texto;
+  p.hidden = false;
+  clearTimeout(avisoTarea.reloj);
+  avisoTarea.reloj = setTimeout(() => (p.hidden = true), 5000);
+}
+
+// Desde el pin de un proveedor: nueva tarea con ese proveedor ya elegido.
+function nuevaTareaPara(tiendaId) {
+  cambiarPestana('tareas');
+  alternarPanel(false);
+  limpiarFormTarea();
+  $('#t-tienda').value = tiendaId;
+  $('#t-texto').focus();
+}
+
+formTarea.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const texto = $('#t-texto').value.trim();
+  const fecha = $('#t-fecha').value || hoy();
+  const tiendaId = $('#t-tienda').value ? Number($('#t-tienda').value) : null;
+  const error = $('#t-error');
+  error.hidden = true;
+  if (!texto) {
+    error.textContent = 'Escribe la tarea.';
+    error.hidden = false;
+    return $('#t-texto').focus();
+  }
+  const btn = $('#btn-guardar-tarea');
+  btn.disabled = true;
+  const eraEdicion = Boolean(editandoTareaId);
+  let tarea;
+  try {
+    tarea = eraEdicion
+      ? await db.actualizarTarea(editandoTareaId, { texto, fecha, tiendaId })
+      : await db.crearTarea({ texto, fecha, tiendaId });
+  } catch (err) {
+    error.textContent = `No se pudo guardar: ${err.message}. Revisa tu conexión y vuelve a intentar.`;
+    error.hidden = false;
+    return;
+  } finally {
+    btn.disabled = false;
+  }
+  limpiarFormTarea();
+  render();
+  const seVe = tareasVisibles().some((t) => t.id === tarea.id);
+  avisoTarea(
+    `✓ Tarea ${eraEdicion ? 'guardada' : 'agregada'}` +
+      (seVe ? '.' : ` para ${nombreDia(fecha).toLowerCase()}: elige "${vistaTareas === 'todas' ? 'Todas' : 'Otra fecha'}" para verla.`),
+  );
+  if (tiendaId) encuadrar(tiendasDeTareas());
+});
+
+$('#btn-cancelar-tarea').addEventListener('click', limpiarFormTarea);
+
+$('#lista-tareas').addEventListener('click', async (e) => {
+  const li = e.target.closest('li.tarea');
+  if (!li) return;
+  const id = Number(li.dataset.id);
+  const tarea = db.tareas().find((t) => t.id === id);
+
+  if (e.target.classList.contains('t-check')) {
+    try {
+      await db.actualizarTarea(id, { hecha: e.target.checked });
+    } catch (err) {
+      alert(`No se pudo guardar: ${err.message}`);
+    }
+    return render();
+  }
+
+  const botonTienda = e.target.closest('.t-tienda');
+  if (botonTienda) return mostrarTienda(Number(botonTienda.dataset.tienda));
+
+  const accion = e.target.closest('button[data-accion]')?.dataset.accion;
+  if (accion === 'editar-tarea') {
+    editandoTareaId = id;
+    $('#t-texto').value = tarea.texto;
+    $('#t-fecha').value = tarea.fecha;
+    $('#t-tienda').value = tarea.tiendaId ?? '';
+    $('#btn-guardar-tarea').textContent = 'Guardar cambios';
+    $('#btn-cancelar-tarea').hidden = false;
+    formTarea.classList.add('editando');
+    formTarea.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    $('#t-texto').focus();
+  } else if (accion === 'borrar-tarea') {
+    if (!confirm(`¿Borrar la tarea "${tarea.texto}"?`)) return;
+    try {
+      await db.borrarTarea(id);
+    } catch (err) {
+      return alert(`No se pudo borrar: ${err.message}`);
+    }
+    if (editandoTareaId === id) limpiarFormTarea();
+    render();
+  }
+});
+
+document.querySelectorAll('.vista-tareas button').forEach((b) =>
+  b.addEventListener('click', () => {
+    vistaTareas = b.dataset.vista;
+    document.querySelectorAll('.vista-tareas button').forEach((x) => x.classList.toggle('activa', x === b));
+    const verFecha = $('#t-ver-fecha');
+    verFecha.hidden = vistaTareas !== 'fecha';
+    if (vistaTareas === 'fecha' && !verFecha.value) verFecha.value = sumarDias(hoy(), 1);
+    render();
+    encuadrar(tiendasDeTareas());
+  }),
+);
+$('#t-ver-fecha').addEventListener('change', () => {
+  render();
+  encuadrar(tiendasDeTareas());
+});
+
+limpiarFormTarea();
+
 // ---------- Pestañas y panel en el celular ----------
 function cambiarPestana(nombre) {
+  const cambiaModo = (nombre === 'tareas') !== (pestanaActiva === 'tareas');
+  pestanaActiva = nombre;
   document.querySelectorAll('.pestana').forEach((b) => b.classList.toggle('activa', b.dataset.pestana === nombre));
   $('#pestana-tiendas').hidden = nombre !== 'tiendas';
   $('#pestana-productos').hidden = nombre !== 'productos';
+  $('#pestana-tareas').hidden = nombre !== 'tareas';
+  $('#panel').classList.toggle('modo-tareas', nombre === 'tareas');
+  if (cambiaModo) {
+    render();
+    encuadrar(nombre === 'tareas' ? tiendasDeTareas() : tiendasFiltradas());
+  }
 }
 document.querySelectorAll('.pestana').forEach((b) => b.addEventListener('click', () => cambiarPestana(b.dataset.pestana)));
 

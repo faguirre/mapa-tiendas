@@ -39,6 +39,46 @@ h1, h2 { margin: 0; }
 .buscador { padding: 4px 16px 10px; }
 .buscador input { padding: 11px 12px; border-radius: 10px; background: #f6f8f7; }
 
+/* ---------- Tareas ---------- */
+.modo-tareas .buscador { display: none; } /* buscar productos no aplica a las tareas */
+.form-tarea {
+  display: grid; gap: 10px; padding: 12px; margin-bottom: 14px;
+  border: 1px solid var(--borde); border-radius: 12px; background: #fafcfb;
+}
+.form-tarea.editando { border-color: var(--verde); background: var(--verde-claro); }
+.acciones-tarea { display: flex; justify-content: flex-end; gap: 8px; }
+.vista-tareas { display: flex; background: #eef2f0; border-radius: 10px; padding: 3px; gap: 3px; }
+.vista-tareas button {
+  flex: 1; border: 0; background: none; border-radius: 8px; padding: 8px 4px;
+  font-size: 0.85rem; color: var(--suave); cursor: pointer;
+}
+.vista-tareas button.activa { background: #fff; color: var(--verde); font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12); }
+#t-ver-fecha { margin-top: 8px; }
+.msg-ok { margin: 10px 0 0; font-size: 0.85rem; color: var(--verde); }
+.lista-tareas { list-style: none; margin: 12px 0 0; padding: 0; display: grid; gap: 6px; }
+.t-grupo {
+  font-size: 0.78rem; font-weight: 600; color: var(--suave); text-transform: uppercase;
+  letter-spacing: 0.03em; margin: 10px 0 0;
+}
+.t-grupo.atrasadas { color: var(--rojo); }
+.tarea {
+  display: grid; grid-template-columns: 26px 1fr auto; gap: 4px 8px; align-items: start;
+  border: 1px solid var(--borde); border-radius: 10px; padding: 9px 6px 9px 10px; background: #fff;
+}
+.tarea input[type="checkbox"] { width: 20px; height: 20px; margin: 2px 0 0; accent-color: var(--verde); cursor: pointer; }
+.t-texto { font-size: 0.95rem; overflow-wrap: anywhere; }
+.tarea.hecha .t-texto { text-decoration: line-through; color: var(--suave); }
+.tarea.hecha { background: #f6f8f7; }
+.t-meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 3px; font-size: 0.8rem; color: var(--suave); }
+.t-tienda {
+  border: 0; background: none; padding: 0; color: var(--verde); font-weight: 600; font-size: 0.8rem; cursor: pointer;
+}
+.t-tienda:hover { text-decoration: underline; }
+.t-botones { display: flex; }
+.popup .tareas-popup { margin: 8px 0 4px; padding: 6px 8px; background: #fff8dc; border-radius: 8px; font-size: 0.82rem; }
+.popup .tareas-popup div + div { margin-top: 3px; }
+.popup .tareas-popup .hecha { text-decoration: line-through; color: var(--suave); }
+
 /* Menú ⋯ (cuenta y respaldo) */
 .menu { position: relative; }
 .panel:has(.menu[open]) { z-index: 1300; } /* el menú abierto queda sobre los botones flotantes */
