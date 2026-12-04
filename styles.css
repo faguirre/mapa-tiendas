@@ -153,6 +153,7 @@ input[type="date"]::-webkit-datetime-edit { padding: 0; }
 .lista .nombre { font-weight: 600; }
 .lista .dir { font-size: 0.8rem; color: var(--suave); }
 .lista .prods { font-size: 0.8rem; margin-top: 4px; }
+.lista .prods .costo { color: var(--verde, #1f6f5c); font-weight: 600; white-space: nowrap; }
 
 .chip {
   display: inline-block; background: var(--verde-claro); color: var(--verde);

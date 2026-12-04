@@ -39,7 +39,7 @@ function nombreDia(s) {
   return f.toLocaleDateString('es', opciones);
 }
 
-const fmtNumero = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
+const fmtNumero = new Intl.NumberFormat('es-CL', { maximumFractionDigits: 2 });
 const fmtCosto = (n) => (n == null ? '' : '$' + fmtNumero.format(n));
 
 // Acepta "12990", "12.990", "$ 12.990", "1.200.000", "12,5" o "1.234,50".
@@ -121,7 +121,9 @@ const htmlLinks = (tienda) =>
         .join('')}</div>`
     : '';
 
-const textoDireccion = (d) => (d.local ? `${esc(d.direccion)} · <span class="local">Local ${esc(d.local)}</span>` : esc(d.direccion));
+const textoLocal = (local) => (/^local\b/i.test(local) ? local : `Local ${local}`);
+const textoDireccion = (d) =>
+  d.local ? `${esc(d.direccion)} · <span class="local">${esc(textoLocal(d.local))}</span>` : esc(d.direccion);
 
 // ---------- Mapa ----------
 const mapa = L.map('mapa', { zoomControl: true, attributionControl: false }).setView([-15, -65], 3);
@@ -295,7 +297,10 @@ function render() {
         .map((t) => {
           const prods = db.productosDeTienda(t.id);
           const relevantes = f.producto ? prods.filter((v) => coincideProducto(f, v.producto.nombre)) : prods;
-          const nombres = relevantes.slice(0, 4).map((v) => esc(v.producto.nombre)).join(', ');
+          const nombres = relevantes
+            .slice(0, 4)
+            .map((v) => `${esc(v.producto.nombre)}${v.costo != null ? ` <b class="costo">${fmtCosto(v.costo)}</b>` : ''}`)
+            .join(', ');
           const extra = relevantes.length > 4 ? ` y ${relevantes.length - 4} más` : '';
           const dirs = db.direccionesDe(t.id);
           const masDirs = dirs.length > 1 ? ` <span class="chip">+${dirs.length - 1} dirección${dirs.length > 2 ? 'es' : ''}</span>` : '';
