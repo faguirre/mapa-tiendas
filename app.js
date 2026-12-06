@@ -1,5 +1,5 @@
-import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261204d';
-import { CODIGO_PAIS } from './config.js?v=20261204d';
+import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261206a';
+import { CODIGO_PAIS } from './config.js?v=20261206a';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);
@@ -777,8 +777,9 @@ const fechaVista = () => (vistaTareas === 'hoy' ? hoy() : $('#t-ver-fecha').valu
 const porNombre = (a, b) => a.nombre.localeCompare(b.nombre, 'es');
 
 // Las tareas que se ven ahora. En "Hoy" también salen las pendientes de días anteriores.
+// Las hechas solo se ven si son de hoy en adelante; las de días pasados se esconden.
 function tareasVisibles() {
-  const todas = db.tareas();
+  const todas = db.tareas().filter((t) => !t.hecha || t.fecha >= hoy());
   if (vistaTareas === 'todas') {
     return [...todas].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.hecha - b.hecha || a.id - b.id);
   }
