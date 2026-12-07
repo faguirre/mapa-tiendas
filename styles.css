@@ -285,6 +285,57 @@ input[type="date"]::-webkit-datetime-edit { padding: 0; }
 .o-totales b { font-size: 1.2rem; color: var(--texto); }
 .acciones .btn-peligro { color: var(--rojo); margin-right: auto; }
 
+/* ---------- Fotos de productos ---------- */
+.foto { flex: none; border-radius: 6px; object-fit: cover; background: #fff; border: 1px solid var(--borde); }
+img.foto { cursor: zoom-in; }
+.foto-chica { width: 36px; height: 36px; }
+.foto-mini { width: 26px; height: 26px; vertical-align: middle; margin-right: 6px; }
+.sin-foto {
+  display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  border-style: dashed; color: var(--suave); font-size: 0.95rem; cursor: pointer;
+}
+span.sin-foto { cursor: default; border-style: solid; background: #f3f5f4; }
+.foto.subiendo { opacity: 0.4; animation: latido 1s ease-in-out infinite alternate; }
+@keyframes latido { to { opacity: 0.9; } }
+.prod-celda { display: flex; align-items: center; gap: 8px; }
+.o-item .o-nombre { display: flex; align-items: center; gap: 8px; }
+
+.dlg-foto { width: min(640px, 96vw); }
+.foto-caja { display: grid; gap: 10px; padding: 14px; }
+#foto-grande { width: 100%; max-height: 70vh; object-fit: contain; border-radius: 10px; background: #f3f5f4; }
+.foto-nombre { margin: 0; font-weight: 600; text-align: center; }
+#foto-estado:empty { display: none; }
+
+/* ---------- Orden para mostrar al proveedor ---------- */
+.ver-orden { width: min(720px, 96vw); }
+.vo-cuerpo { padding: 18px 20px 20px; display: grid; gap: 12px; }
+.vo-cabeza { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.ver-orden .vo-cabeza h2 { margin: 2px 0; font-size: 1.5rem; color: var(--verde); }
+.vo-etiqueta { margin: 0; font-size: 0.8rem; color: var(--suave); text-transform: uppercase; letter-spacing: 0.04em; }
+.vo-fecha { margin: 0; color: var(--suave); font-size: 0.9rem; }
+.vo-fecha::first-letter { text-transform: uppercase; }
+.vo-opcion { display: flex; align-items: center; gap: 6px; font-size: 0.85rem; }
+.vo-opcion input { width: auto; }
+.vo-items { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.vo-item {
+  display: grid; grid-template-columns: 40% minmax(0, 1fr); gap: 14px; align-items: center;
+  border: 1px solid var(--borde); border-radius: 12px; padding: 10px; background: #fff;
+}
+.foto-grande { width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 8px; }
+span.foto-grande { font-size: 2.5rem; }
+.vo-nombre { font-weight: 600; font-size: 1.05rem; line-height: 1.25; }
+.vo-cant { font-size: 2rem; font-weight: 700; color: var(--texto); margin-top: 6px; line-height: 1; }
+.vo-cant span { display: block; font-size: 0.75rem; font-weight: 500; color: var(--suave); text-transform: uppercase; margin-bottom: 2px; }
+.vo-precio { font-size: 0.85rem; color: var(--suave); margin-top: 8px; }
+.vo-precio b { color: var(--texto); }
+.vo-pie {
+  display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 8px;
+  border-top: 2px solid var(--texto); padding-top: 10px; color: var(--suave);
+}
+.vo-suma b { font-size: 1.4rem; color: var(--texto); }
+.sin-precios .vo-precio, .sin-precios .vo-suma, .sin-precios .vo-precio-nota { display: none; }
+.o-mostrar { margin-top: 6px; font-size: 0.82rem; }
+
 /* ---------- Formulario ---------- */
 .dialogo {
   width: min(560px, 96vw); max-height: 92vh; border: 0; border-radius: 14px;

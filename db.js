@@ -2,7 +2,7 @@
 // Al entrar se cargan todos los datos de la cuenta en memoria: las lecturas son
 // inmediatas y cada cambio se guarda primero en Supabase y después en memoria.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261207a';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261207b';
 
 export const configurado = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const supabase = configurado ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
@@ -36,7 +36,7 @@ const aDireccion = (r) => ({
 });
 // fecha es "AAAA-MM-DD" (día local, sin hora).
 const aTarea = (r) => ({ id: r.id, texto: r.texto, fecha: r.fecha, tiendaId: r.tienda_id, hecha: r.hecha, creada: r.creada });
-const aProducto = (r) => ({ id: r.id, nombre: r.nombre, creado: r.creado });
+const aProducto = (r) => ({ id: r.id, nombre: r.nombre, imagen: r.imagen ?? null, creado: r.creado });
 const aVinculo = (r) => ({
   tiendaId: r.tienda_id, productoId: r.producto_id, costo: r.costo == null ? null : Number(r.costo), agregado: r.agregado,
 });
@@ -100,6 +100,25 @@ function leerContactos(r) {
   return r.telefono ? [{ telefono: r.telefono, nombre: '' }] : [];
 }
 
+// ---------- Imágenes de productos ----------
+// Bucket privado: se muestran con enlaces firmados que duran una semana (se renuevan al entrar).
+const BUCKET = 'productos';
+const urls = new Map(); // ruta del archivo -> enlace firmado
+
+async function firmar(rutas) {
+  if (!rutas.length) return;
+  const { data, error } = await supabase.storage.from(BUCKET).createSignedUrls(rutas, 7 * 24 * 3600);
+  if (error) return console.warn('No se pudieron cargar las imágenes:', error.message);
+  for (const d of data) if (d.signedUrl) urls.set(d.path, d.signedUrl);
+}
+
+async function borrarArchivo(ruta) {
+  if (!ruta) return;
+  const { error } = await supabase.storage.from(BUCKET).remove([ruta]);
+  if (error) console.warn('No se pudo borrar la imagen anterior:', error.message);
+  urls.delete(ruta);
+}
+
 // Saca de memoria las órdenes (y sus productos) que la base ya borró en cascada.
 function quitarOrdenesDeCache(cumple) {
   const ids = new Set(estado.ordenes.filter(cumple).map((o) => o.id));
@@ -122,6 +141,7 @@ export const db = {
       ordenes: ordenes.map(aOrden),
       ordenItems: items.map(aItem),
     };
+    await firmar(estado.productos.map((p) => p.imagen).filter(Boolean));
   },
 
   // ---------- Tareas ----------
@@ -152,6 +172,37 @@ export const db = {
     revisar(await supabase.from('tareas').delete().eq('id', id)); // su orden de compra se borra en cascada
     estado.tareas = estado.tareas.filter((t) => t.id !== id);
     quitarOrdenesDeCache((o) => o.tareaId === id);
+  },
+
+  // ---------- Imágenes de productos ----------
+  urlImagen: (productoId) => urls.get(producto(productoId)?.imagen) ?? null,
+
+  // archivo: la imagen ya achicada (JPEG). Reemplaza la anterior.
+  async subirImagen(productoId, archivo) {
+    const { data: sesion } = await supabase.auth.getSession();
+    const usuario = sesion.session?.user?.id;
+    if (!usuario) throw new Error('la sesión se cerró: vuelve a entrar');
+    const ruta = `${usuario}/${productoId}-${Date.now()}.jpg`;
+    revisar(await supabase.storage.from(BUCKET).upload(ruta, archivo, { contentType: 'image/jpeg', cacheControl: '31536000' }));
+    const { error } = await supabase.from('productos').update({ imagen: ruta }).eq('id', productoId);
+    if (error) {
+      await borrarArchivo(ruta);
+      throw new Error(error.message);
+    }
+    const p = producto(productoId);
+    const anterior = p.imagen;
+    p.imagen = ruta;
+    await firmar([ruta]);
+    await borrarArchivo(anterior);
+  },
+
+  async quitarImagen(productoId) {
+    const p = producto(productoId);
+    if (!p?.imagen) return;
+    revisar(await supabase.from('productos').update({ imagen: null }).eq('id', productoId));
+    const anterior = p.imagen;
+    p.imagen = null;
+    await borrarArchivo(anterior);
   },
 
   // ---------- Órdenes de compra ----------
@@ -329,7 +380,9 @@ export const db = {
     if (estado.ordenItems.some((i) => i.productoId === id)) throw new Error(enOrden);
     const { error } = await supabase.from('productos').delete().eq('id', id);
     if (error) throw new Error(error.code === '23503' ? 'está en alguna tienda u orden de compra' : error.message);
+    const ruta = producto(id)?.imagen;
     estado.productos = estado.productos.filter((p) => p.id !== id);
+    await borrarArchivo(ruta);
   },
 
   async moverDireccion(id, lat, lng) {

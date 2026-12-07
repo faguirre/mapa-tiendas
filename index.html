@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="styles.css?v=20261207a" />
+  <link rel="stylesheet" href="styles.css?v=20261207b" />
 </head>
 <body>
   <aside id="panel" class="panel">
@@ -74,7 +74,7 @@
     </section>
 
     <section id="pestana-productos" class="pestana-cuerpo" hidden>
-      <p class="ayuda">Se crean solos al agregarlos en una tienda. Toca uno para verlo en el mapa, ✏️ para cambiarle el nombre y 🗑️ para borrarlo (solo los que no están en ninguna tienda).</p>
+      <p class="ayuda">Se crean solos al agregarlos en una tienda. Toca uno para verlo en el mapa, 📷 para agregarle una foto, ✏️ para cambiarle el nombre y 🗑️ para borrarlo (solo los que no están en ninguna tienda).</p>
       <table class="tabla">
         <thead><tr><th>Producto</th><th>Tiendas</th><th>Costo mín.</th><th><span class="oculto">Acciones</span></th></tr></thead>
         <tbody id="tabla-productos"></tbody>
@@ -227,6 +227,7 @@
         <span id="o-detalle"></span>
         <span>Total <b id="o-total"></b></span>
       </div>
+      <button id="btn-ver-orden" type="button" class="btn-secundario">👁 Mostrar al proveedor</button>
       <p id="o-error" class="error" hidden></p>
       <div class="acciones">
         <button id="btn-borrar-orden" type="button" class="btn-secundario btn-peligro" hidden>Borrar</button>
@@ -236,8 +237,40 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-ver-orden" class="dialogo ver-orden">
+    <div class="vo-cuerpo">
+      <header class="vo-cabeza">
+        <div>
+          <p class="vo-etiqueta">Orden de compra</p>
+          <h2 id="vo-proveedor"></h2>
+          <p id="vo-fecha" class="vo-fecha"></p>
+        </div>
+        <button id="btn-cerrar-ver" type="button" class="btn-icono" aria-label="Cerrar">✕</button>
+      </header>
+      <label class="vo-opcion"><input id="vo-con-precios" type="checkbox" checked /> Mostrar precios</label>
+      <ol id="vo-items" class="vo-items"></ol>
+      <footer class="vo-pie">
+        <span id="vo-unidades"></span>
+        <span class="vo-suma">Total <b id="vo-total"></b></span>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog id="dlg-foto" class="dialogo dlg-foto">
+    <div class="foto-caja">
+      <img id="foto-grande" alt="" />
+      <p id="foto-nombre" class="foto-nombre"></p>
+      <p id="foto-estado" class="ayuda" aria-live="polite"></p>
+      <div class="acciones">
+        <button id="btn-quitar-foto" type="button" class="btn-secundario btn-peligro">Quitar foto</button>
+        <button id="btn-cambiar-foto" type="button" class="btn-secundario">Cambiar foto</button>
+        <button id="btn-cerrar-foto" type="button" class="btn-primario">Cerrar</button>
+      </div>
+    </div>
+  </dialog>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script type="module" src="app.js?v=20261207a"></script>
+  <script type="module" src="app.js?v=20261207b"></script>
 </body>
 </html>

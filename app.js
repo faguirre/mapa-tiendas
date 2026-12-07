@@ -1,5 +1,5 @@
-import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261207a';
-import { CODIGO_PAIS } from './config.js?v=20261207a';
+import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261207b';
+import { CODIGO_PAIS } from './config.js?v=20261207b';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);
@@ -210,7 +210,7 @@ function htmlPopup(tienda, dir) {
     .map((v) => {
       const marca = f.producto && coincideProducto(f, v.producto.nombre);
       return `<tr>
-        <td>${marca ? `<span class="marca">${esc(v.producto.nombre)}</span>` : esc(v.producto.nombre)}</td>
+        <td>${db.urlImagen(v.productoId) ? htmlFoto(v.productoId, 'mini', false) : ''}${marca ? `<span class="marca">${esc(v.producto.nombre)}</span>` : esc(v.producto.nombre)}</td>
         <td class="num">${fmtCosto(v.costo)}</td>
         <td class="fecha">${fmtFecha(v.agregado)}</td>
       </tr>`;
@@ -328,7 +328,7 @@ function render() {
     ? resumen
         .map(
           (p) => `<tr data-id="${p.id}" data-nombre="${esc(p.nombre)}">
-            <td class="col-nombre">${esc(p.nombre)}</td><td>${p.tiendas}</td><td>${fmtCosto(p.costoMin)}</td>
+            <td class="col-nombre"><span class="prod-celda">${htmlFoto(p.id)}<span>${esc(p.nombre)}</span></span></td><td>${p.tiendas}</td><td>${fmtCosto(p.costoMin)}</td>
             <td class="acciones-prod">
               <button type="button" class="btn-mini" data-accion="renombrar" aria-label="Cambiar nombre">✏️</button>
               ${p.tiendas ? '' : '<button type="button" class="btn-mini" data-accion="borrar-prod" aria-label="Borrar producto">🗑️</button>'}
@@ -757,6 +757,7 @@ async function guardarNombre(tr, id) {
 }
 
 $('#tabla-productos').addEventListener('click', async (e) => {
+  if (clickEnFoto(e)) return;
   const tr = e.target.closest('tr[data-id]');
   if (!tr) return;
   const id = Number(tr.dataset.id);
@@ -1004,6 +1005,130 @@ $('#t-ver-fecha').addEventListener('change', () => {
 
 limpiarFormTarea();
 
+// ---------- Fotos de productos ----------
+// Miniatura del producto, o un botón 📷 para agregarla. data-foto = id del producto.
+function htmlFoto(productoId, tam = 'chica', editable = true) {
+  const url = db.urlImagen(productoId);
+  const datos = `data-foto="${productoId}" data-tam="${tam}" data-editable="${editable ? 1 : 0}"`;
+  if (url) return `<img class="foto foto-${tam}" ${datos} src="${esc(url)}" alt="" loading="lazy" />`;
+  return editable
+    ? `<button type="button" class="foto foto-${tam} sin-foto" ${datos} aria-label="Agregar foto">📷</button>`
+    : `<span class="foto foto-${tam} sin-foto" ${datos} aria-hidden="true">📦</span>`;
+}
+
+// Cambia en pantalla todas las miniaturas de ese producto (sin redibujar los formularios abiertos).
+function refrescarFotos(productoId) {
+  document.querySelectorAll(`[data-foto="${productoId}"]`).forEach((el) => {
+    el.outerHTML = htmlFoto(productoId, el.dataset.tam, el.dataset.editable !== '0');
+  });
+  if ($('#dlg-foto').open && fotoAbierta === productoId) verFoto(productoId, fotoEditable);
+}
+
+// La foto del celular se achica antes de subirla (más rápida y liviana).
+function achicarImagen(archivo, max = 1200) {
+  return new Promise((ok, mal) => {
+    const url = URL.createObjectURL(archivo);
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.naturalWidth, img.naturalHeight));
+      const lienzo = document.createElement('canvas');
+      lienzo.width = Math.round(img.naturalWidth * k);
+      lienzo.height = Math.round(img.naturalHeight * k);
+      const ctx = lienzo.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, lienzo.width, lienzo.height);
+      ctx.drawImage(img, 0, 0, lienzo.width, lienzo.height);
+      URL.revokeObjectURL(url);
+      lienzo.toBlob((b) => (b ? ok(b) : mal(new Error('no se pudo leer la imagen'))), 'image/jpeg', 0.85);
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      mal(new Error('ese archivo no es una imagen que se pueda abrir'));
+    };
+    img.src = url;
+  });
+}
+
+const inFoto = document.createElement('input');
+inFoto.type = 'file';
+inFoto.accept = 'image/*';
+inFoto.hidden = true;
+let fotoPara = null;
+
+function elegirFoto(productoId) {
+  fotoPara = productoId;
+  inFoto.value = '';
+  // Con un formulario abierto, el resto de la página no responde: el selector va dentro del formulario.
+  ([...document.querySelectorAll('dialog[open]')].at(-1) ?? document.body).append(inFoto);
+  inFoto.click();
+}
+
+inFoto.addEventListener('change', async () => {
+  const archivo = inFoto.files[0];
+  const id = fotoPara;
+  if (!archivo || !id) return;
+  document.querySelectorAll(`[data-foto="${id}"]`).forEach((el) => el.classList.add('subiendo'));
+  $('#foto-estado').textContent = 'Subiendo foto…';
+  try {
+    await db.subirImagen(id, await achicarImagen(archivo));
+  } catch (err) {
+    alert(`No se pudo subir la foto: ${err.message}.`);
+  } finally {
+    $('#foto-estado').textContent = '';
+    refrescarFotos(id);
+  }
+});
+
+// Foto grande, con opciones para cambiarla o quitarla.
+let fotoAbierta = null;
+let fotoEditable = true;
+function verFoto(productoId, editable = true) {
+  const p = db.productos().find((x) => x.id === productoId);
+  fotoAbierta = productoId;
+  fotoEditable = editable;
+  const url = db.urlImagen(productoId);
+  $('#foto-grande').src = url ?? '';
+  $('#foto-grande').hidden = !url;
+  $('#foto-nombre').textContent = p?.nombre ?? '';
+  $('#btn-cambiar-foto').hidden = !editable;
+  $('#btn-cambiar-foto').textContent = url ? 'Cambiar foto' : 'Agregar foto';
+  $('#btn-quitar-foto').hidden = !editable || !url;
+  if (!$('#dlg-foto').open) $('#dlg-foto').showModal();
+}
+
+$('#btn-cerrar-foto').addEventListener('click', () => $('#dlg-foto').close());
+$('#btn-cambiar-foto').addEventListener('click', () => elegirFoto(fotoAbierta));
+$('#btn-quitar-foto').addEventListener('click', async () => {
+  if (!confirm('¿Quitar la foto de este producto?')) return;
+  try {
+    await db.quitarImagen(fotoAbierta);
+  } catch (err) {
+    return alert(`No se pudo quitar: ${err.message}.`);
+  }
+  $('#dlg-foto').close();
+  refrescarFotos(fotoAbierta);
+});
+$('#dlg-foto').addEventListener('click', (e) => {
+  if (e.target === $('#dlg-foto')) $('#dlg-foto').close(); // tocar fuera de la foto la cierra
+});
+
+// Tocar una miniatura: sin foto pide una; con foto la muestra grande.
+function clickEnFoto(e) {
+  const el = e.target.closest('[data-foto]');
+  if (!el) return false;
+  e.preventDefault();
+  e.stopPropagation();
+  const id = Number(el.dataset.foto);
+  if (el.dataset.editable === '0') {
+    if (db.urlImagen(id)) verFoto(id, false);
+  } else if (el.classList.contains('sin-foto')) {
+    elegirFoto(id);
+  } else {
+    verFoto(id, true);
+  }
+  return true;
+}
+
 // ---------- Órdenes de compra ----------
 // Cada orden va anexada a una tarea (que le da la fecha) y es de un solo proveedor.
 const ESTADOS = { abierta: 'Abierta', pagada: 'Pagada', retirada: 'Retirada' };
@@ -1068,6 +1193,7 @@ function renderOrdenes() {
               <span>${plural(t.productos, 'producto', 'productos')} · ${plural(t.unidades, 'unidad', 'unidades')}</span>
               <b class="o-monto">${esc(textoTotal(o.id))}</b>
             </div>
+            <button type="button" class="t-orden o-mostrar" data-accion="ver">👁 Mostrar al proveedor</button>
           </li>`;
         })
         .join('')
@@ -1076,7 +1202,7 @@ function renderOrdenes() {
 
 function htmlItemOrden(f) {
   return `<div class="o-item" data-producto="${f.productoId}">
-    <div class="o-nombre">${esc(f.nombre)}</div>
+    <div class="o-nombre">${htmlFoto(f.productoId)}<span>${esc(f.nombre)}</span></div>
     <label>Costo <input class="in-precio" inputmode="decimal" autocomplete="off" placeholder="$" value="${f.precio == null ? '' : fmtNumero.format(f.precio)}" /></label>
     <label>Cantidad <input class="in-cant" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="${f.cantidad ?? ''}" /></label>
     <div class="o-sub"></div>
@@ -1153,6 +1279,7 @@ function actualizarTotalOrden() {
 }
 
 $('#o-items').addEventListener('input', actualizarTotalOrden);
+$('#o-items').addEventListener('click', clickEnFoto);
 $('#btn-cerrar-orden').addEventListener('click', () => dlgOrden.close());
 
 function errorOrden(texto, campo) {
@@ -1231,7 +1358,9 @@ $('#btn-nueva-orden').addEventListener('click', () => {
 
 $('#lista-ordenes').addEventListener('click', (e) => {
   const li = e.target.closest('li.orden');
-  if (li) abrirOrden({ tareaId: Number(li.dataset.tarea) });
+  if (!li) return;
+  if (e.target.closest('[data-accion="ver"]')) return verOrdenGuardada(Number(li.dataset.tarea));
+  abrirOrden({ tareaId: Number(li.dataset.tarea) });
 });
 
 document.querySelectorAll('.vista-ordenes button').forEach((b) =>
@@ -1242,6 +1371,68 @@ document.querySelectorAll('.vista-ordenes button').forEach((b) =>
     encuadrar(tiendasDeOrdenes());
   }),
 );
+
+// ---------- Vista de la orden para mostrar al proveedor ----------
+// datos: { tiendaId, fecha, estado, items: [{ productoId, cantidad, precio }] }
+function verOrden(datos) {
+  const tienda = db.tienda(datos.tiendaId);
+  const nombreDe = (id) => db.productos().find((p) => p.id === id)?.nombre ?? '';
+  $('#vo-proveedor').textContent = tienda?.nombre ?? '';
+  const f = aFechaLocal(datos.fecha);
+  $('#vo-fecha').innerHTML = `${esc(f.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))} ${htmlEstado(datos.estado)}`;
+  let total = 0, unidades = 0, sinPrecio = 0;
+  $('#vo-items').innerHTML = datos.items
+    .map((i) => {
+      unidades += i.cantidad;
+      if (i.precio == null) sinPrecio++;
+      else total += i.precio * i.cantidad;
+      const precio = i.precio == null ? '' : `${fmtCosto(i.precio)} c/u · <b>${fmtCosto(i.precio * i.cantidad)}</b>`;
+      return `<li class="vo-item">
+        ${htmlFoto(i.productoId, 'grande', false)}
+        <div class="vo-info">
+          <div class="vo-nombre">${esc(nombreDe(i.productoId))}</div>
+          <div class="vo-cant"><span>Cantidad</span> ${fmtNumero.format(i.cantidad)}</div>
+          ${precio ? `<div class="vo-precio">${precio}</div>` : ''}
+        </div>
+      </li>`;
+    })
+    .join('');
+  $('#vo-unidades').innerHTML =
+    `${plural(datos.items.length, 'producto', 'productos')} · ${plural(unidades, 'unidad', 'unidades')}` +
+    (sinPrecio ? `<span class="vo-precio-nota"> · ${sinPrecio} sin costo</span>` : '');
+  $('#vo-total').textContent = fmtCosto(total);
+  $('#dlg-ver-orden').showModal();
+  $('#dlg-ver-orden').scrollTop = 0;
+  $('#btn-cerrar-ver').focus();
+}
+
+$('#btn-cerrar-ver').addEventListener('click', () => $('#dlg-ver-orden').close());
+$('#vo-con-precios').addEventListener('change', (e) => $('#dlg-ver-orden').classList.toggle('sin-precios', !e.target.checked));
+$('#vo-items').addEventListener('click', clickEnFoto);
+
+function verOrdenGuardada(tareaId) {
+  const orden = db.ordenDeTarea(tareaId);
+  if (!orden) return;
+  verOrden({
+    tiendaId: orden.tiendaId,
+    fecha: tareaDeOrden(orden)?.fecha ?? hoy(),
+    estado: orden.estado,
+    items: db.itemsDeOrden(orden.id).map(({ productoId, cantidad, precio }) => ({ productoId, cantidad, precio })),
+  });
+}
+
+// Desde el formulario: con lo que está escrito, aunque todavía no se haya guardado.
+$('#btn-ver-orden').addEventListener('click', () => {
+  const items = [];
+  for (const fila of $('#o-items').querySelectorAll('.o-item')) {
+    const cantidad = leerCantidad(fila);
+    if (!(cantidad > 0)) continue;
+    const precio = leerCosto(fila.querySelector('.in-precio').value);
+    items.push({ productoId: Number(fila.dataset.producto), cantidad, precio: Number.isNaN(precio) ? null : precio });
+  }
+  if (!items.length) return errorOrden('Escribe la cantidad de al menos un producto para mostrar la orden.', $('#o-items .in-cant'));
+  verOrden({ tiendaId: ordenAbierta.tiendaId, fecha: $('#o-fecha').value || hoy(), estado: formOrden.estado.value, items });
+});
 
 // ---------- Pestañas y panel en el celular ----------
 function cambiarPestana(nombre) {
