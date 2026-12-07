@@ -2,7 +2,7 @@
 // Al entrar se cargan todos los datos de la cuenta en memoria: las lecturas son
 // inmediatas y cada cambio se guarda primero en Supabase y después en memoria.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261206a';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261207a';
 
 export const configurado = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const supabase = configurado ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
@@ -10,7 +10,7 @@ export const supabase = configurado ? createClient(SUPABASE_URL, SUPABASE_ANON_K
 // Datos de la versión anterior, que guardaba en el navegador.
 export const CLAVE_LOCAL = 'mapa-tiendas:v1';
 
-let estado = { tiendas: [], direcciones: [], productos: [], tiendaProductos: [], tareas: [] };
+let estado = { tiendas: [], direcciones: [], productos: [], tiendaProductos: [], tareas: [], ordenes: [], ordenItems: [] };
 
 // "Silla Gamer ", "silla gamer" y "sílla gamer" son el mismo producto.
 export function normalizar(texto) {
@@ -39,6 +39,10 @@ const aTarea = (r) => ({ id: r.id, texto: r.texto, fecha: r.fecha, tiendaId: r.t
 const aProducto = (r) => ({ id: r.id, nombre: r.nombre, creado: r.creado });
 const aVinculo = (r) => ({
   tiendaId: r.tienda_id, productoId: r.producto_id, costo: r.costo == null ? null : Number(r.costo), agregado: r.agregado,
+});
+const aOrden = (r) => ({ id: r.id, tareaId: r.tarea_id, tiendaId: r.tienda_id, estado: r.estado, creada: r.creada });
+const aItem = (r) => ({
+  id: r.id, ordenId: r.orden_id, productoId: r.producto_id, cantidad: Number(r.cantidad), precio: r.precio == null ? null : Number(r.precio),
 });
 
 // PostgREST entrega hasta 1000 filas por consulta: se pide por páginas.
@@ -96,10 +100,18 @@ function leerContactos(r) {
   return r.telefono ? [{ telefono: r.telefono, nombre: '' }] : [];
 }
 
+// Saca de memoria las órdenes (y sus productos) que la base ya borró en cascada.
+function quitarOrdenesDeCache(cumple) {
+  const ids = new Set(estado.ordenes.filter(cumple).map((o) => o.id));
+  if (!ids.size) return;
+  estado.ordenes = estado.ordenes.filter((o) => !ids.has(o.id));
+  estado.ordenItems = estado.ordenItems.filter((i) => !ids.has(i.ordenId));
+}
+
 export const db = {
   async cargar() {
-    const [tiendas, direcciones, productos, vinculos, tareas] = await Promise.all(
-      ['tiendas', 'direcciones', 'productos', 'tienda_productos', 'tareas'].map(todo),
+    const [tiendas, direcciones, productos, vinculos, tareas, ordenes, items] = await Promise.all(
+      ['tiendas', 'direcciones', 'productos', 'tienda_productos', 'tareas', 'ordenes', 'orden_items'].map(todo),
     );
     estado = {
       tiendas: tiendas.map(aTienda),
@@ -107,6 +119,8 @@ export const db = {
       productos: productos.map(aProducto),
       tiendaProductos: vinculos.map(aVinculo),
       tareas: tareas.map(aTarea),
+      ordenes: ordenes.map(aOrden),
+      ordenItems: items.map(aItem),
     };
   },
 
@@ -135,8 +149,68 @@ export const db = {
   },
 
   async borrarTarea(id) {
-    revisar(await supabase.from('tareas').delete().eq('id', id));
+    revisar(await supabase.from('tareas').delete().eq('id', id)); // su orden de compra se borra en cascada
     estado.tareas = estado.tareas.filter((t) => t.id !== id);
+    quitarOrdenesDeCache((o) => o.tareaId === id);
+  },
+
+  // ---------- Órdenes de compra ----------
+  ordenes: () => estado.ordenes,
+  orden: (id) => estado.ordenes.find((o) => o.id === id),
+  ordenDeTarea: (tareaId) => estado.ordenes.find((o) => o.tareaId === tareaId),
+
+  // Los productos de la orden, con su nombre.
+  itemsDeOrden: (ordenId) =>
+    estado.ordenItems
+      .filter((i) => i.ordenId === ordenId)
+      .map((i) => ({ ...i, producto: producto(i.productoId) }))
+      .filter((i) => i.producto),
+
+  // Total en plata, unidades y cuántos productos no tienen costo.
+  totalOrden(ordenId) {
+    const items = estado.ordenItems.filter((i) => i.ordenId === ordenId);
+    return {
+      productos: items.length,
+      unidades: items.reduce((s, i) => s + i.cantidad, 0),
+      total: items.reduce((s, i) => s + (i.precio ?? 0) * i.cantidad, 0),
+      sinPrecio: items.filter((i) => i.precio == null).length,
+    };
+  },
+
+  // items: [{ productoId, cantidad, precio }] — reemplaza los productos de la orden.
+  async guardarOrden({ id, tareaId, tiendaId, estado: estadoOrden, items }) {
+    const orden = aOrden(
+      revisar(
+        id
+          ? await supabase.from('ordenes').update({ estado: estadoOrden }).eq('id', id).select().single()
+          : await supabase.from('ordenes').insert({ tarea_id: tareaId, tienda_id: tiendaId, estado: estadoOrden }).select().single(),
+      ),
+    );
+    // Primero se guardan los productos nuevos o cambiados y después se sacan los que ya no van,
+    // así un corte a la mitad nunca deja la orden vacía.
+    let guardados = [];
+    if (items.length) {
+      guardados = revisar(
+        await supabase
+          .from('orden_items')
+          .upsert(
+            items.map((i) => ({ orden_id: orden.id, producto_id: i.productoId, cantidad: i.cantidad, precio: i.precio })),
+            { onConflict: 'orden_id,producto_id' },
+          )
+          .select(),
+      ).map(aItem);
+    }
+    const borrar = supabase.from('orden_items').delete().eq('orden_id', orden.id);
+    revisar(await (items.length ? borrar.not('producto_id', 'in', `(${items.map((i) => i.productoId).join(',')})`) : borrar));
+
+    estado.ordenes = [...estado.ordenes.filter((o) => o.id !== orden.id), orden];
+    estado.ordenItems = [...estado.ordenItems.filter((i) => i.ordenId !== orden.id), ...guardados];
+    return orden;
+  },
+
+  async borrarOrden(id) {
+    revisar(await supabase.from('ordenes').delete().eq('id', id));
+    quitarOrdenesDeCache((o) => o.id === id);
   },
 
   tiendas: () => estado.tiendas,
@@ -250,9 +324,11 @@ export const db = {
   // Solo se borra si no está en ninguna tienda (la base también lo impide).
   async borrarProducto(id) {
     const enUso = 'está en alguna tienda: primero sácalo de esas tiendas';
+    const enOrden = 'está en alguna orden de compra';
     if (estado.tiendaProductos.some((tp) => tp.productoId === id)) throw new Error(enUso);
+    if (estado.ordenItems.some((i) => i.productoId === id)) throw new Error(enOrden);
     const { error } = await supabase.from('productos').delete().eq('id', id);
-    if (error) throw new Error(error.code === '23503' ? enUso : error.message);
+    if (error) throw new Error(error.code === '23503' ? 'está en alguna tienda u orden de compra' : error.message);
     estado.productos = estado.productos.filter((p) => p.id !== id);
   },
 
@@ -269,6 +345,7 @@ export const db = {
     // Sus tareas quedan sin tienda (en la base lo hace "on delete set null").
     estado.tareas = estado.tareas.map((t) => (t.tiendaId === id ? { ...t, tiendaId: null } : t));
     estado.tiendaProductos = estado.tiendaProductos.filter((tp) => tp.tiendaId !== id);
+    quitarOrdenesDeCache((o) => o.tiendaId === id); // sus órdenes de compra se borran en cascada
   },
 
   // Respaldo: el mismo formato que la versión que guardaba en el navegador.
@@ -303,9 +380,22 @@ export const db = {
       idNuevo.set(t.id, nueva.id);
       alAvanzar(++n, datos.tiendas.length);
     }
+    const tareaNueva = new Map(); // id de la tarea en el respaldo -> id nuevo
     for (const tarea of datos.tareas ?? []) {
-      await db.crearTarea({ texto: tarea.texto, fecha: tarea.fecha, tiendaId: idNuevo.get(tarea.tiendaId) ?? null });
-      if (tarea.hecha) await db.actualizarTarea(estado.tareas.at(-1).id, { hecha: true });
+      const nueva = await db.crearTarea({ texto: tarea.texto, fecha: tarea.fecha, tiendaId: idNuevo.get(tarea.tiendaId) ?? null });
+      if (tarea.hecha) await db.actualizarTarea(nueva.id, { hecha: true });
+      tareaNueva.set(tarea.id, nueva.id);
+    }
+    for (const o of datos.ordenes ?? []) {
+      const tareaId = tareaNueva.get(o.tareaId);
+      const tiendaId = idNuevo.get(o.tiendaId);
+      if (!tareaId || !tiendaId) continue;
+      const items = (datos.ordenItems ?? []).filter((i) => i.ordenId === o.id && nombreDe.has(i.productoId));
+      const ids = await idsDeProductos(items.map((i) => nombreDe.get(i.productoId)));
+      await db.guardarOrden({
+        tareaId, tiendaId, estado: o.estado,
+        items: items.map((i, k) => ({ productoId: ids[k], cantidad: i.cantidad, precio: i.precio ?? null })),
+      });
     }
     return n;
   },

@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="styles.css?v=20261206a" />
+  <link rel="stylesheet" href="styles.css?v=20261207a" />
 </head>
 <body>
   <aside id="panel" class="panel">
@@ -42,6 +42,7 @@
       <button class="pestana activa" data-pestana="tiendas" role="tab">Tiendas</button>
       <button class="pestana" data-pestana="productos" role="tab">Productos</button>
       <button class="pestana" data-pestana="tareas" role="tab">Tareas <span id="tareas-hoy" class="chip" hidden></span></button>
+      <button class="pestana" data-pestana="ordenes" role="tab">Órdenes <span id="ordenes-pendientes" class="chip" hidden></span></button>
     </nav>
 
     <section id="pestana-tiendas" class="pestana-cuerpo">
@@ -107,6 +108,21 @@
       <input id="t-ver-fecha" type="date" aria-label="Ver las tareas de esta fecha" hidden />
       <p id="msg-tarea" class="msg-ok" hidden></p>
       <ul id="lista-tareas" class="lista-tareas"></ul>
+    </section>
+
+    <section id="pestana-ordenes" class="pestana-cuerpo" hidden>
+      <div class="nueva-orden">
+        <select id="o-nueva-tienda" aria-label="Proveedor de la nueva orden"><option value="">Elige un proveedor…</option></select>
+        <button id="btn-nueva-orden" type="button" class="btn-primario">+ Orden</button>
+      </div>
+      <div class="vista-tareas vista-ordenes" role="group" aria-label="Qué órdenes ver">
+        <button type="button" data-estado="" class="activa">Todas</button>
+        <button type="button" data-estado="abierta">Abiertas</button>
+        <button type="button" data-estado="pagada">Pagadas</button>
+        <button type="button" data-estado="retirada">Retiradas</button>
+      </div>
+      <p id="o-resumen" class="conteo"></p>
+      <ul id="lista-ordenes" class="lista-tareas"></ul>
     </section>
   </aside>
 
@@ -188,8 +204,40 @@
     </form>
   </dialog>
 
+  <dialog id="dlg-orden" class="dialogo">
+    <form id="form-orden" method="dialog" novalidate>
+      <h2 id="o-titulo">Orden de compra</h2>
+      <div class="o-encabezado">
+        <p id="o-proveedor" class="o-proveedor"></p>
+        <p id="o-tarea" class="ayuda"></p>
+      </div>
+      <label>Fecha <span class="opcional">(la de la tarea)</span>
+        <input id="o-fecha" type="date" />
+      </label>
+      <div class="o-estados vista-tareas" role="radiogroup" aria-label="Estado">
+        <label><input type="radio" name="estado" value="abierta" checked /> Abierta</label>
+        <label><input type="radio" name="estado" value="pagada" /> Pagada</label>
+        <label><input type="radio" name="estado" value="retirada" /> Retirada</label>
+      </div>
+      <fieldset class="productos-form">
+        <legend>Productos</legend>
+        <div id="o-items" class="o-items"></div>
+      </fieldset>
+      <div class="o-totales">
+        <span id="o-detalle"></span>
+        <span>Total <b id="o-total"></b></span>
+      </div>
+      <p id="o-error" class="error" hidden></p>
+      <div class="acciones">
+        <button id="btn-borrar-orden" type="button" class="btn-secundario btn-peligro" hidden>Borrar</button>
+        <button id="btn-cerrar-orden" type="button" class="btn-secundario">Cancelar</button>
+        <button id="btn-guardar-orden" type="submit" class="btn-primario">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script type="module" src="app.js?v=20261206a"></script>
+  <script type="module" src="app.js?v=20261207a"></script>
 </body>
 </html>

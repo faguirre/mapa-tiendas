@@ -1,5 +1,5 @@
-import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261206a';
-import { CODIGO_PAIS } from './config.js?v=20261206a';
+import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261207a';
+import { CODIGO_PAIS } from './config.js?v=20261207a';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);
@@ -227,6 +227,7 @@ function htmlPopup(tienda, dir) {
     ${filas ? `<table>${filas}</table>` : '<p class="vacio">Sin productos todavía.</p>'}
     <div class="botones">
       <button data-accion="tarea" data-id="${tienda.id}">+ Tarea</button>
+      <button data-accion="orden" data-id="${tienda.id}">🧾 Orden de compra</button>
       <button data-accion="editar" data-id="${tienda.id}">Editar / agregar productos</button>
       <button data-accion="mover" data-id="${tienda.id}" data-dir="${dir.id}">Mover pin</button>
       <button data-accion="borrar" data-id="${tienda.id}" class="peligro">Borrar</button>
@@ -262,10 +263,10 @@ function render() {
     '<option value="">Todos</option>' + db.tags().map((t) => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
   tagSel.value = db.tags().includes(tagActual) ? tagActual : '';
 
-  // Pines: en la pestaña Tareas, solo los proveedores de las tareas que se ven.
+  // Pines: en Tareas y Órdenes, solo los proveedores de lo que se está viendo.
   const modoTareas = pestanaActiva === 'tareas';
   const visibles = tiendasFiltradas();
-  const enMapa = modoTareas ? tiendasDeTareas() : visibles;
+  const enMapa = tiendasEnMapa();
   grupo.clearLayers();
   marcadores.clear();
   for (const t of enMapa) {
@@ -281,7 +282,9 @@ function render() {
   const nTareas = tareasVisibles().filter((t) => !t.hecha).length;
   $('#resumen').textContent = modoTareas
     ? `· ${nTareas} pendiente${nTareas === 1 ? '' : 's'}`
-    : total
+    : pestanaActiva === 'ordenes'
+      ? `· ${plural(ordenesVisibles().length, 'orden', 'órdenes')}`
+      : total
       ? `· ${visibles.length === total ? total : `${visibles.length} de ${total}`}`
       : '';
   const f0 = leerFiltros();
@@ -336,6 +339,13 @@ function render() {
     : '<tr><td colspan="4" class="vacio">Sin productos todavía.</td></tr>';
 
   renderTareas();
+  renderOrdenes();
+}
+
+function tiendasEnMapa() {
+  if (pestanaActiva === 'tareas') return tiendasDeTareas();
+  if (pestanaActiva === 'ordenes') return tiendasDeOrdenes();
+  return tiendasFiltradas();
 }
 
 function encuadrar(tiendas) {
@@ -652,6 +662,8 @@ async function accionPopup(btn) {
   mapa.closePopup();
   if (btn.dataset.accion === 'tarea') {
     nuevaTareaPara(tienda.id);
+  } else if (btn.dataset.accion === 'orden') {
+    abrirOrden({ tiendaId: tienda.id });
   } else if (btn.dataset.accion === 'editar') {
     abrirFormulario(tienda);
   } else if (btn.dataset.accion === 'mover') {
@@ -667,7 +679,9 @@ async function accionPopup(btn) {
       mostrarTienda(tienda.id, dirId);
     }
   } else if (btn.dataset.accion === 'borrar') {
-    if (confirm(`¿Borrar "${tienda.nombre}" y su lista de productos? Los productos siguen en la tabla.`)) {
+    const nOrdenes = db.ordenes().filter((o) => o.tiendaId === tienda.id).length;
+    const conOrdenes = nOrdenes ? ` También se borran sus ${plural(nOrdenes, 'orden', 'órdenes')} de compra.` : '';
+    if (confirm(`¿Borrar "${tienda.nombre}" y su lista de productos? Los productos siguen en la tabla.${conOrdenes}`)) {
       try {
         await db.borrarTienda(tienda.id);
       } catch (err) {
@@ -800,9 +814,15 @@ function tiendasDeTareas() {
 function htmlTarea(t) {
   const tienda = t.tiendaId ? db.tienda(t.tiendaId) : null;
   const conFecha = vistaTareas !== 'todas' && t.fecha !== fechaVista();
+  const orden = db.ordenDeTarea(t.id);
   const meta = [
     conFecha ? `<span>📅 ${esc(nombreDia(t.fecha))}</span>` : '',
     tienda ? `<button type="button" class="t-tienda" data-tienda="${tienda.id}">📍 ${esc(tienda.nombre)}</button>` : '',
+    orden
+      ? `<button type="button" class="t-orden" data-accion="orden">🧾 ${htmlEstado(orden.estado)} ${esc(textoTotal(orden.id))}</button>`
+      : tienda
+        ? `<button type="button" class="t-orden nueva" data-accion="orden">🧾 + Orden de compra</button>`
+        : '',
   ].join('');
   return `<li class="tarea${t.hecha ? ' hecha' : ''}" data-id="${t.id}">
     <input type="checkbox" class="t-check" ${t.hecha ? 'checked' : ''} aria-label="Marcar como hecha" />
@@ -855,6 +875,8 @@ function limpiarFormTarea() {
   formTarea.reset();
   $('#t-fecha').value = hoy();
   $('#t-tienda').value = '';
+  $('#t-tienda').disabled = false;
+  $('#t-tienda').title = '';
   $('#btn-guardar-tarea').textContent = 'Agregar tarea';
   $('#btn-cancelar-tarea').hidden = true;
   $('#t-error').hidden = true;
@@ -936,18 +958,24 @@ $('#lista-tareas').addEventListener('click', async (e) => {
   if (botonTienda) return mostrarTienda(Number(botonTienda.dataset.tienda));
 
   const accion = e.target.closest('button[data-accion]')?.dataset.accion;
-  if (accion === 'editar-tarea') {
+  if (accion === 'orden') {
+    abrirOrden({ tareaId: id });
+  } else if (accion === 'editar-tarea') {
     editandoTareaId = id;
     $('#t-texto').value = tarea.texto;
     $('#t-fecha').value = tarea.fecha;
     $('#t-tienda').value = tarea.tiendaId ?? '';
+    // Con orden de compra, el proveedor de la tarea es el de la orden y no se cambia.
+    $('#t-tienda').disabled = Boolean(db.ordenDeTarea(id));
+    $('#t-tienda').title = $('#t-tienda').disabled ? 'Esta tarea tiene una orden de compra de este proveedor' : '';
     $('#btn-guardar-tarea').textContent = 'Guardar cambios';
     $('#btn-cancelar-tarea').hidden = false;
     formTarea.classList.add('editando');
     formTarea.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     $('#t-texto').focus();
   } else if (accion === 'borrar-tarea') {
-    if (!confirm(`¿Borrar la tarea "${tarea.texto}"?`)) return;
+    const conOrden = db.ordenDeTarea(id) ? ' y su orden de compra' : '';
+    if (!confirm(`¿Borrar la tarea "${tarea.texto}"${conOrden}?`)) return;
     try {
       await db.borrarTarea(id);
     } catch (err) {
@@ -976,18 +1004,259 @@ $('#t-ver-fecha').addEventListener('change', () => {
 
 limpiarFormTarea();
 
+// ---------- Órdenes de compra ----------
+// Cada orden va anexada a una tarea (que le da la fecha) y es de un solo proveedor.
+const ESTADOS = { abierta: 'Abierta', pagada: 'Pagada', retirada: 'Retirada' };
+const dlgOrden = $('#dlg-orden');
+const formOrden = $('#form-orden');
+let ordenAbierta = null; // { ordenId, tareaId, tiendaId, estadoAntes }
+let filtroOrdenes = ''; // '' = todas, o un estado
+
+const tareaDeOrden = (orden) => db.tareas().find((t) => t.id === orden.tareaId);
+const htmlEstado = (estado) => `<span class="estado estado-${estado}">${ESTADOS[estado]}</span>`;
+const plural = (n, uno, varios) => `${fmtNumero.format(n)} ${n === 1 ? uno : varios}`;
+
+function textoTotal(ordenId) {
+  const t = db.totalOrden(ordenId);
+  if (!t.productos) return 'sin productos';
+  return fmtCosto(t.total) + (t.sinPrecio ? ' + sin costo' : '');
+}
+
+// Las órdenes de la pestaña, por fecha; las retiradas al final.
+function ordenesVisibles() {
+  return db
+    .ordenes()
+    .filter((o) => !filtroOrdenes || o.estado === filtroOrdenes)
+    .map((o) => ({ ...o, fecha: tareaDeOrden(o)?.fecha ?? '' }))
+    .sort((a, b) => (a.estado === 'retirada') - (b.estado === 'retirada') || a.fecha.localeCompare(b.fecha) || a.id - b.id);
+}
+
+// En el mapa: los proveedores de las órdenes que faltan por retirar (o las retiradas, si se filtran).
+function tiendasDeOrdenes() {
+  const ids = new Set(
+    ordenesVisibles()
+      .filter((o) => o.estado !== 'retirada' || filtroOrdenes === 'retirada')
+      .map((o) => o.tiendaId),
+  );
+  return db.tiendas().filter((t) => ids.has(t.id)).sort(porNombre);
+}
+
+function renderOrdenes() {
+  const sel = $('#o-nueva-tienda');
+  const actual = sel.value;
+  sel.innerHTML =
+    '<option value="">Elige un proveedor…</option>' +
+    [...db.tiendas()].sort(porNombre).map((t) => `<option value="${t.id}">${esc(t.nombre)}</option>`).join('');
+  sel.value = db.tienda(Number(actual)) ? actual : '';
+
+  const porRetirar = db.ordenes().filter((o) => o.estado !== 'retirada').length;
+  $('#ordenes-pendientes').hidden = !porRetirar;
+  $('#ordenes-pendientes').textContent = porRetirar;
+
+  const lista = ordenesVisibles();
+  const suma = lista.reduce((s, o) => s + db.totalOrden(o.id).total, 0);
+  $('#o-resumen').textContent = lista.length ? `${plural(lista.length, 'orden', 'órdenes')} · Total ${fmtCosto(suma)}` : '';
+  $('#lista-ordenes').innerHTML = lista.length
+    ? lista
+        .map((o) => {
+          const tienda = db.tienda(o.tiendaId);
+          const t = db.totalOrden(o.id);
+          return `<li class="orden estado-borde-${o.estado}" data-tarea="${o.tareaId}">
+            <div class="o-cabeza"><b>${esc(tienda?.nombre ?? 'Proveedor borrado')}</b>${htmlEstado(o.estado)}</div>
+            <div class="t-meta">
+              <span>📅 ${o.fecha ? esc(nombreDia(o.fecha)) : '—'}</span>
+              <span>${plural(t.productos, 'producto', 'productos')} · ${plural(t.unidades, 'unidad', 'unidades')}</span>
+              <b class="o-monto">${esc(textoTotal(o.id))}</b>
+            </div>
+          </li>`;
+        })
+        .join('')
+    : `<li class="vacio">No hay órdenes${filtroOrdenes ? ` en estado ${ESTADOS[filtroOrdenes].toLowerCase()}` : ''}. Crea una eligiendo un proveedor arriba, desde una tarea con proveedor o desde el pin.</li>`;
+}
+
+function htmlItemOrden(f) {
+  return `<div class="o-item" data-producto="${f.productoId}">
+    <div class="o-nombre">${esc(f.nombre)}</div>
+    <label>Costo <input class="in-precio" inputmode="decimal" autocomplete="off" placeholder="$" value="${f.precio == null ? '' : fmtNumero.format(f.precio)}" /></label>
+    <label>Cantidad <input class="in-cant" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="${f.cantidad ?? ''}" /></label>
+    <div class="o-sub"></div>
+  </div>`;
+}
+
+// Abre la orden de una tarea, o una nueva (desde una tarea con proveedor o desde un proveedor).
+function abrirOrden({ tareaId = null, tiendaId = null }) {
+  const tarea = tareaId ? db.tareas().find((t) => t.id === tareaId) : null;
+  const orden = tarea ? db.ordenDeTarea(tarea.id) : null;
+  const idTienda = orden?.tiendaId ?? tarea?.tiendaId ?? tiendaId;
+  const tienda = db.tienda(idTienda);
+  if (!tienda) return alert('La orden de compra necesita un proveedor: edita la tarea y elige uno.');
+  ordenAbierta = { ordenId: orden?.id ?? null, tareaId: tarea?.id ?? null, tiendaId: idTienda, estadoAntes: orden?.estado ?? null };
+
+  $('#o-titulo').textContent = orden ? 'Orden de compra' : 'Nueva orden de compra';
+  $('#o-proveedor').textContent = tienda.nombre;
+  $('#o-tarea').textContent = tarea ? `Tarea: ${tarea.texto}` : 'Se agrega como tarea en la fecha que elijas.';
+  $('#o-fecha').value = tarea?.fecha ?? hoy();
+  formOrden.estado.value = orden?.estado ?? 'abierta';
+  $('#o-error').hidden = true;
+  $('#btn-borrar-orden').hidden = !orden;
+
+  // Los productos del proveedor, más los de la orden que ya no estén en su lista.
+  const items = orden ? db.itemsDeOrden(orden.id) : [];
+  const filasOrden = db.productosDeTienda(idTienda).map((v) => {
+    const it = items.find((i) => i.productoId === v.productoId);
+    return { productoId: v.productoId, nombre: v.producto.nombre, precio: it ? it.precio : v.costo, cantidad: it?.cantidad };
+  });
+  for (const it of items) {
+    if (!filasOrden.some((f) => f.productoId === it.productoId)) {
+      filasOrden.push({ productoId: it.productoId, nombre: it.producto.nombre, precio: it.precio, cantidad: it.cantidad });
+    }
+  }
+  $('#o-items').innerHTML = filasOrden.length
+    ? filasOrden.map(htmlItemOrden).join('')
+    : `<p class="vacio">${esc(tienda.nombre)} no tiene productos todavía. Agrégalos editando el proveedor.</p>`;
+  actualizarTotalOrden();
+  dlgOrden.showModal();
+  dlgOrden.scrollTop = 0;
+}
+
+const leerCantidad = (fila) => {
+  const v = fila.querySelector('.in-cant').value.trim();
+  return v === '' ? 0 : Number(v);
+};
+
+function actualizarTotalOrden() {
+  let total = 0, unidades = 0, productos = 0, sinPrecio = 0;
+  for (const fila of $('#o-items').querySelectorAll('.o-item')) {
+    const cant = leerCantidad(fila);
+    const precio = leerCosto(fila.querySelector('.in-precio').value);
+    const activa = Number.isFinite(cant) && cant > 0;
+    fila.classList.toggle('con-cantidad', activa);
+    let sub = '';
+    if (activa) {
+      productos++;
+      unidades += cant;
+      if (precio == null || Number.isNaN(precio)) {
+        sinPrecio++;
+        sub = 'sin costo';
+      } else {
+        total += precio * cant;
+        sub = fmtCosto(precio * cant);
+      }
+    }
+    fila.querySelector('.o-sub').textContent = sub;
+  }
+  $('#o-total').textContent = fmtCosto(total);
+  $('#o-detalle').textContent = productos
+    ? `${plural(productos, 'producto', 'productos')} · ${plural(unidades, 'unidad', 'unidades')}` +
+      (sinPrecio ? ` · ${sinPrecio} sin costo (no suman)` : '')
+    : 'Escribe la cantidad de cada producto que vas a comprar.';
+}
+
+$('#o-items').addEventListener('input', actualizarTotalOrden);
+$('#btn-cerrar-orden').addEventListener('click', () => dlgOrden.close());
+
+function errorOrden(texto, campo) {
+  $('#o-error').textContent = texto;
+  $('#o-error').hidden = false;
+  campo?.focus();
+}
+
+formOrden.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  $('#o-error').hidden = true;
+  const fecha = $('#o-fecha').value || hoy();
+  const estadoOrden = formOrden.estado.value;
+  const items = [];
+  for (const fila of $('#o-items').querySelectorAll('.o-item')) {
+    const cant = leerCantidad(fila);
+    if (!Number.isFinite(cant) || cant < 0) return errorOrden('Revisa la cantidad: tiene que ser un número.', fila.querySelector('.in-cant'));
+    if (!cant) continue;
+    const precio = leerCosto(fila.querySelector('.in-precio').value);
+    if (Number.isNaN(precio)) return errorOrden('Revisa el costo: escríbelo como 12990 o 12.990.', fila.querySelector('.in-precio'));
+    items.push({ productoId: Number(fila.dataset.producto), cantidad: cant, precio });
+  }
+  if (!items.length) return errorOrden('Escribe la cantidad de al menos un producto.', $('#o-items .in-cant'));
+
+  const btn = $('#btn-guardar-orden');
+  btn.disabled = true;
+  try {
+    const tienda = db.tienda(ordenAbierta.tiendaId);
+    // La tarea le da la fecha a la orden: se crea si la orden es nueva y no venía de una tarea.
+    if (!ordenAbierta.tareaId) {
+      const tarea = await db.crearTarea({ texto: `Orden de compra: ${tienda.nombre}`, fecha, tiendaId: tienda.id });
+      ordenAbierta.tareaId = tarea.id;
+    }
+    const tarea = db.tareas().find((t) => t.id === ordenAbierta.tareaId);
+    const cambios = {};
+    if (tarea.fecha !== fecha) cambios.fecha = fecha;
+    // Retirada = tarea hecha. Si se vuelve atrás desde "Retirada", la tarea queda pendiente otra vez.
+    if (estadoOrden === 'retirada' && !tarea.hecha) cambios.hecha = true;
+    if (ordenAbierta.estadoAntes === 'retirada' && estadoOrden !== 'retirada' && tarea.hecha) cambios.hecha = false;
+    if (Object.keys(cambios).length) await db.actualizarTarea(tarea.id, cambios);
+
+    const orden = await db.guardarOrden({
+      id: ordenAbierta.ordenId, tareaId: ordenAbierta.tareaId, tiendaId: ordenAbierta.tiendaId, estado: estadoOrden, items,
+    });
+    ordenAbierta.ordenId = orden.id;
+  } catch (err) {
+    render();
+    return errorOrden(`No se pudo guardar: ${err.message}. Revisa tu conexión y vuelve a intentar.`);
+  } finally {
+    btn.disabled = false;
+  }
+  dlgOrden.close();
+  render();
+});
+
+$('#btn-borrar-orden').addEventListener('click', async () => {
+  if (!ordenAbierta?.ordenId) return;
+  if (!confirm('¿Borrar esta orden de compra? La tarea sigue en la lista.')) return;
+  try {
+    await db.borrarOrden(ordenAbierta.ordenId);
+  } catch (err) {
+    return errorOrden(`No se pudo borrar: ${err.message}`);
+  }
+  dlgOrden.close();
+  render();
+});
+
+$('#btn-nueva-orden').addEventListener('click', () => {
+  const tiendaId = Number($('#o-nueva-tienda').value);
+  if (!tiendaId) {
+    $('#o-nueva-tienda').focus();
+    return alert('Primero elige el proveedor de la orden.');
+  }
+  abrirOrden({ tiendaId });
+});
+
+$('#lista-ordenes').addEventListener('click', (e) => {
+  const li = e.target.closest('li.orden');
+  if (li) abrirOrden({ tareaId: Number(li.dataset.tarea) });
+});
+
+document.querySelectorAll('.vista-ordenes button').forEach((b) =>
+  b.addEventListener('click', () => {
+    filtroOrdenes = b.dataset.estado;
+    document.querySelectorAll('.vista-ordenes button').forEach((x) => x.classList.toggle('activa', x === b));
+    render();
+    encuadrar(tiendasDeOrdenes());
+  }),
+);
+
 // ---------- Pestañas y panel en el celular ----------
 function cambiarPestana(nombre) {
-  const cambiaModo = (nombre === 'tareas') !== (pestanaActiva === 'tareas');
+  const modoMapa = (n) => (n === 'tareas' || n === 'ordenes' ? n : 'tiendas');
+  const cambiaModo = modoMapa(nombre) !== modoMapa(pestanaActiva);
   pestanaActiva = nombre;
   document.querySelectorAll('.pestana').forEach((b) => b.classList.toggle('activa', b.dataset.pestana === nombre));
   $('#pestana-tiendas').hidden = nombre !== 'tiendas';
   $('#pestana-productos').hidden = nombre !== 'productos';
   $('#pestana-tareas').hidden = nombre !== 'tareas';
-  $('#panel').classList.toggle('modo-tareas', nombre === 'tareas');
+  $('#pestana-ordenes').hidden = nombre !== 'ordenes';
+  $('#panel').classList.toggle('modo-tareas', nombre === 'tareas' || nombre === 'ordenes');
   if (cambiaModo) {
     render();
-    encuadrar(nombre === 'tareas' ? tiendasDeTareas() : tiendasFiltradas());
+    encuadrar(tiendasEnMapa());
   }
 }
 document.querySelectorAll('.pestana').forEach((b) => b.addEventListener('click', () => cambiarPestana(b.dataset.pestana)));
