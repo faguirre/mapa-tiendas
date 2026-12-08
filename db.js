@@ -2,7 +2,7 @@
 // Al entrar se cargan todos los datos de la cuenta en memoria: las lecturas son
 // inmediatas y cada cambio se guarda primero en Supabase y después en memoria.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261208e';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261208f';
 
 export const configurado = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const supabase = configurado ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
