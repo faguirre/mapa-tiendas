@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="styles.css?v=20261208a" />
+  <link rel="stylesheet" href="styles.css?v=20261208b" />
 </head>
 <body>
   <aside id="panel" class="panel">
@@ -34,10 +34,6 @@
       <button id="btn-panel" class="solo-movil btn-icono" type="button" aria-label="Mostrar u ocultar la lista">▴</button>
     </header>
 
-    <div class="buscador">
-      <input id="f-producto" type="search" list="lista-productos" placeholder="🔍 Buscar producto…" autocomplete="off" aria-label="Buscar producto" />
-    </div>
-
     <nav class="pestanas" role="tablist">
       <button class="pestana activa" data-pestana="tiendas" role="tab">Tiendas</button>
       <button class="pestana" data-pestana="productos" role="tab">Productos</button>
@@ -46,6 +42,7 @@
     </nav>
 
     <section id="pestana-tiendas" class="pestana-cuerpo">
+      <input id="f-tienda" class="buscar" type="search" placeholder="🔍 Buscar tienda o producto…" autocomplete="off" aria-label="Buscar tienda o producto" />
       <details id="mas-filtros" class="filtros">
         <summary>Fechas y tags <span id="filtros-activos" class="chip" hidden></span></summary>
         <div class="filtros-cuerpo">
@@ -74,6 +71,8 @@
     </section>
 
     <section id="pestana-productos" class="pestana-cuerpo" hidden>
+      <input id="f-buscar-prod" class="buscar" type="search" placeholder="🔍 Buscar producto…" autocomplete="off" aria-label="Buscar producto" />
+      <p id="conteo-productos" class="conteo"></p>
       <p class="ayuda">Se crean solos al agregarlos en una tienda. Toca uno para verlo en el mapa, 📷 para agregarle una foto, ✏️ para cambiarle el nombre y 🗑️ para borrarlo (solo los que no están en ninguna tienda).</p>
       <table class="tabla">
         <thead><tr><th>Producto</th><th>Tiendas</th><th>Costo mín.</th><th><span class="oculto">Acciones</span></th></tr></thead>
@@ -271,6 +270,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script type="module" src="app.js?v=20261208a"></script>
+  <script type="module" src="app.js?v=20261208b"></script>
 </body>
 </html>

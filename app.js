@@ -1,5 +1,5 @@
-import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261208a';
-import { CODIGO_PAIS } from './config.js?v=20261208a';
+import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261208b';
+import { CODIGO_PAIS } from './config.js?v=20261208b';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);
@@ -177,23 +177,39 @@ $('#btn-cancelar-ubicar').addEventListener('click', () => ubicando?.(null));
 // ---------- Filtros ----------
 function leerFiltros() {
   return {
-    producto: normalizar($('#f-producto').value),
+    producto: buscable($('#f-tienda').value), // busca en la tienda y en sus productos
     desde: $('#f-desde').value,
     hasta: $('#f-hasta').value,
     tag: $('#f-tag').value,
   };
 }
 
-const coincideProducto = (f, nombre) => !f.producto || normalizar(nombre).includes(f.producto);
+// Para buscar: sin tildes, mayúsculas ni signos ("Sra. Li" se encuentra con "sra li").
+const buscable = (texto) => normalizar(texto).replace(/[^a-z0-9]+/g, ' ').trim();
+const coincideProducto = (f, nombre) => !f.producto || buscable(nombre).includes(f.producto);
+
+// Lo que se busca de la tienda misma: nombre, direcciones, locales, tags y contactos.
+const textoDeTienda = (tienda) =>
+  buscable(
+    [
+      tienda.nombre,
+      ...db.direccionesDe(tienda.id).flatMap((d) => [d.direccion, d.local]),
+      ...tienda.tags,
+      ...tienda.contactos.map((c) => c.nombre),
+    ].join(' '),
+  );
+const coincideTienda = (tienda, f) => !f.producto || textoDeTienda(tienda).includes(f.producto);
 
 function cumpleFiltros(tienda, f) {
   if (f.tag && !tienda.tags.includes(f.tag)) return false;
-  if (!f.producto && !f.desde && !f.hasta) return true;
   const enRango = (iso) => (!f.desde || dia(iso) >= f.desde) && (!f.hasta || dia(iso) <= f.hasta);
-  // Sin filtro de producto, también cuenta el día en que se creó la tienda.
-  if (!f.producto && enRango(tienda.creada)) return true;
-  // Si no: algún producto de la tienda cumple el nombre y fue agregado en el rango.
-  return db.productosDeTienda(tienda.id).some((v) => coincideProducto(f, v.producto.nombre) && enRango(v.agregado));
+  const prods = db.productosDeTienda(tienda.id);
+  // La búsqueda coincide con la tienda: cuenta el día en que se creó o en que se le agregó algo.
+  if (coincideTienda(tienda, f)) {
+    return (!f.desde && !f.hasta) || enRango(tienda.creada) || prods.some((v) => enRango(v.agregado));
+  }
+  // Si no: algún producto de la tienda coincide y fue agregado en el rango.
+  return prods.some((v) => coincideProducto(f, v.producto.nombre) && enRango(v.agregado));
 }
 
 function tiendasFiltradas() {
@@ -211,7 +227,7 @@ function htmlPopup(tienda, dir) {
   const filas = db
     .productosDeTienda(tienda.id)
     .map((v) => {
-      const marca = f.producto && coincideProducto(f, v.producto.nombre);
+      const marca = f.producto && !coincideTienda(tienda, f) && coincideProducto(f, v.producto.nombre);
       return `<tr>
         <td>${db.urlImagen(v.productoId) ? htmlFoto(v.productoId, 'mini', false) : ''}${marca ? `<span class="marca">${esc(v.producto.nombre)}</span>` : esc(v.producto.nombre)}${htmlEmbalaje(v.embalaje)}</td>
         <td class="num">${fmtCosto(v.costo)}</td>
@@ -305,7 +321,8 @@ function render() {
     ? visibles
         .map((t) => {
           const prods = db.productosDeTienda(t.id);
-          const relevantes = f.producto ? prods.filter((v) => coincideProducto(f, v.producto.nombre)) : prods;
+          // Si se encontró por un producto, se muestran primero los que coinciden.
+          const relevantes = coincideTienda(t, f) ? prods : prods.filter((v) => coincideProducto(f, v.producto.nombre));
           const nombres = relevantes
             .slice(0, 4)
             .map((v) => `${esc(v.producto.nombre)}${v.costo != null ? ` <b class="costo">${fmtCosto(v.costo)}</b>` : ''}`)
@@ -325,8 +342,17 @@ function render() {
         .join('')
     : '<li class="vacio" style="border:0;cursor:default">Todavía no hay tiendas. Toca <b>+ Tienda</b> para agregar la primera.</li>';
 
-  // Tabla de productos.
-  const resumen = db.resumenProductos();
+  renderTablaProductos();
+  renderTareas();
+  renderOrdenes();
+}
+
+// Tabla de productos, filtrada por lo que se escribe en su buscador.
+function renderTablaProductos() {
+  const todos = db.resumenProductos();
+  const q = buscable($('#f-buscar-prod').value);
+  const resumen = q ? todos.filter((p) => buscable(p.nombre).includes(q)) : todos;
+  $('#conteo-productos').textContent = q && todos.length ? `${resumen.length} de ${todos.length} productos` : '';
   $('#tabla-productos').innerHTML = resumen.length
     ? resumen
         .map(
@@ -339,11 +365,10 @@ function render() {
           </tr>`,
         )
         .join('')
-    : '<tr><td colspan="4" class="vacio">Sin productos todavía.</td></tr>';
-
-  renderTareas();
-  renderOrdenes();
+    : `<tr><td colspan="4" class="vacio">${todos.length ? 'Ningún producto coincide con la búsqueda.' : 'Sin productos todavía.'}</td></tr>`;
 }
+
+$('#f-buscar-prod').addEventListener('input', renderTablaProductos);
 
 function tiendasEnMapa() {
   if (pestanaActiva === 'tareas') return tiendasDeTareas();
@@ -706,7 +731,7 @@ $('#lista-tiendas').addEventListener('click', (e) => {
 });
 
 // ---------- Filtros ----------
-for (const id of ['#f-producto', '#f-desde', '#f-hasta', '#f-tag']) {
+for (const id of ['#f-tienda', '#f-desde', '#f-hasta', '#f-tag']) {
   $(id).addEventListener('input', render);
   $(id).addEventListener('change', () => {
     render();
@@ -725,7 +750,7 @@ document.querySelectorAll('.atajos button').forEach((b) =>
 );
 
 $('#btn-limpiar').addEventListener('click', () => {
-  ['#f-producto', '#f-desde', '#f-hasta', '#f-tag'].forEach((id) => ($(id).value = ''));
+  ['#f-tienda', '#f-desde', '#f-hasta', '#f-tag'].forEach((id) => ($(id).value = ''));
   render();
   encuadrar(db.tiendas());
 });
@@ -783,7 +808,7 @@ $('#tabla-productos').addEventListener('click', async (e) => {
     return;
   }
   if (tr.classList.contains('editando')) return;
-  $('#f-producto').value = tr.dataset.nombre;
+  $('#f-tienda').value = tr.dataset.nombre;
   cambiarPestana('tiendas');
   render();
   encuadrar(tiendasFiltradas());
@@ -1461,7 +1486,7 @@ function cambiarPestana(nombre) {
 }
 document.querySelectorAll('.pestana').forEach((b) => b.addEventListener('click', () => cambiarPestana(b.dataset.pestana)));
 
-// En el celular el panel es una hoja: cerrada muestra solo el título y el buscador.
+// En el celular el panel es una hoja: cerrada muestra solo el título.
 function alternarPanel(cerrar) {
   $('#panel').classList.toggle('cerrado', cerrar);
 }

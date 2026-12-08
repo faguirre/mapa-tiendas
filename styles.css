@@ -36,11 +36,11 @@ h1, h2 { margin: 0; }
 .panel-cabeza h1 { font-size: 1.15rem; color: var(--verde); flex: 1; min-width: 0; }
 .resumen { font-size: 0.8rem; font-weight: 400; color: var(--suave); white-space: nowrap; }
 
-.buscador { padding: 4px 16px 10px; }
-.buscador input { padding: 11px 12px; border-radius: 10px; background: #f6f8f7; }
+.buscar { padding: 11px 12px; border-radius: 10px; background: #f6f8f7; margin-bottom: 10px; }
+#conteo-productos { margin: 0 0 6px; }
+#conteo-productos:empty { display: none; }
 
 /* ---------- Tareas ---------- */
-.modo-tareas .buscador { display: none; } /* buscar productos no aplica a las tareas */
 .form-tarea {
   display: grid; gap: 10px; padding: 12px; margin-bottom: 14px;
   border: 1px solid var(--borde); border-radius: 12px; background: #fafcfb;
