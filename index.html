@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="styles.css?v=20261208c" />
+  <link rel="stylesheet" href="styles.css?v=20261208d" />
 </head>
 <body>
   <aside id="panel" class="panel">
@@ -43,28 +43,6 @@
 
     <section id="pestana-tiendas" class="pestana-cuerpo">
       <input id="f-tienda" class="buscar" type="search" placeholder="🔍 Buscar tienda o producto…" autocomplete="off" aria-label="Buscar tienda o producto" />
-      <details id="mas-filtros" class="filtros">
-        <summary>Fechas y tags <span id="filtros-activos" class="chip" hidden></span></summary>
-        <div class="filtros-cuerpo">
-        <div class="fila-2">
-          <label>Agregado desde
-            <input id="f-desde" type="date" />
-          </label>
-          <label>hasta
-            <input id="f-hasta" type="date" />
-          </label>
-        </div>
-        <div class="atajos">
-          <button type="button" data-rango="hoy">Hoy</button>
-          <button type="button" data-rango="7">Últimos 7 días</button>
-          <button type="button" data-rango="30">Últimos 30 días</button>
-        </div>
-        <label>Tag
-          <select id="f-tag"><option value="">Todos</option></select>
-        </label>
-        </div>
-      </details>
-      <button id="btn-limpiar" type="button" class="enlace" hidden>Quitar filtros</button>
 
       <p id="conteo" class="conteo"></p>
       <ul id="lista-tiendas" class="lista"></ul>
@@ -286,6 +264,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script type="module" src="app.js?v=20261208c"></script>
+  <script type="module" src="app.js?v=20261208d"></script>
 </body>
 </html>
