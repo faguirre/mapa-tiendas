@@ -1,5 +1,5 @@
-import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261208b';
-import { CODIGO_PAIS } from './config.js?v=20261208b';
+import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261208c';
+import { CODIGO_PAIS } from './config.js?v=20261208c';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);
@@ -1180,9 +1180,33 @@ function textoTotal(ordenId) {
 }
 
 // Las órdenes de la pestaña, por fecha; las retiradas al final.
+// Las órdenes creadas entre las fechas elegidas (sin fechas: todas).
+function ordenesEnFechas() {
+  const desde = $('#o-desde').value;
+  const hasta = $('#o-hasta').value;
+  return db.ordenes().filter((o) => {
+    const d = dia(o.creada);
+    return (!desde || d >= desde) && (!hasta || d <= hasta);
+  });
+}
+
+// Suma plata, unidades y productos sin costo de varias órdenes.
+function sumarOrdenes(ordenes) {
+  return ordenes.reduce(
+    (a, o) => {
+      const t = db.totalOrden(o.id);
+      a.total += t.total;
+      a.unidades += t.unidades;
+      a.sinPrecio += t.sinPrecio;
+      a.n++;
+      return a;
+    },
+    { total: 0, unidades: 0, sinPrecio: 0, n: 0 },
+  );
+}
+
 function ordenesVisibles() {
-  return db
-    .ordenes()
+  return ordenesEnFechas()
     .filter((o) => !filtroOrdenes || o.estado === filtroOrdenes)
     .map((o) => ({ ...o, fecha: tareaDeOrden(o)?.fecha ?? '' }))
     .sort((a, b) => (a.estado === 'retirada') - (b.estado === 'retirada') || a.fecha.localeCompare(b.fecha) || a.id - b.id);
@@ -1211,8 +1235,29 @@ function renderOrdenes() {
   $('#ordenes-pendientes').textContent = porRetirar;
 
   const lista = ordenesVisibles();
-  const suma = lista.reduce((s, o) => s + db.totalOrden(o.id).total, 0);
-  $('#o-resumen').textContent = lista.length ? `${plural(lista.length, 'orden', 'órdenes')} · Total ${fmtCosto(suma)}` : '';
+  const enFechas = ordenesEnFechas();
+  const hayFechas = Boolean($('#o-desde').value || $('#o-hasta').value);
+  $('#o-quitar-fechas').hidden = !hayFechas;
+
+  // Totales: lo que se está viendo, y abajo cuánto hay en cada estado (en esas fechas).
+  const tot = sumarOrdenes(lista);
+  $('#o-totales-lista').innerHTML = db.ordenes().length
+    ? `<div class="o-gran-total">
+        <span>Total${filtroOrdenes ? ` ${ESTADOS[filtroOrdenes].toLowerCase()}s` : ''}</span>
+        <b>${fmtCosto(tot.total)}</b>
+      </div>
+      <div class="o-sub-total">${plural(tot.n, 'orden', 'órdenes')} · ${plural(tot.unidades, 'unidad', 'unidades')}${
+        tot.sinPrecio ? ` · ${plural(tot.sinPrecio, 'producto', 'productos')} sin costo (no suman)` : ''
+      }</div>
+      <div class="o-por-estado">${Object.keys(ESTADOS)
+        .map((e) => {
+          const s = sumarOrdenes(enFechas.filter((o) => o.estado === e));
+          return `<div class="${filtroOrdenes && filtroOrdenes !== e ? 'apagado' : ''}">
+            ${htmlEstado(e)}<b>${fmtCosto(s.total)}</b><small>${plural(s.n, 'orden', 'órdenes')}</small>
+          </div>`;
+        })
+        .join('')}</div>`
+    : '';
   $('#lista-ordenes').innerHTML = lista.length
     ? lista
         .map((o) => {
@@ -1222,6 +1267,7 @@ function renderOrdenes() {
             <div class="o-cabeza"><b>${esc(tienda?.nombre ?? 'Proveedor borrado')}</b>${htmlEstado(o.estado)}</div>
             <div class="t-meta">
               <span>📅 ${o.fecha ? esc(nombreDia(o.fecha)) : '—'}</span>
+              <span>🕓 creada ${esc(fmtFecha(o.creada))}</span>
               <span>${plural(t.productos, 'producto', 'productos')} · ${plural(t.unidades, 'unidad', 'unidades')}</span>
               <b class="o-monto">${esc(textoTotal(o.id))}</b>
             </div>
@@ -1229,7 +1275,9 @@ function renderOrdenes() {
           </li>`;
         })
         .join('')
-    : `<li class="vacio">No hay órdenes${filtroOrdenes ? ` en estado ${ESTADOS[filtroOrdenes].toLowerCase()}` : ''}. Crea una eligiendo un proveedor arriba, desde una tarea con proveedor o desde el pin.</li>`;
+    : db.ordenes().length
+      ? `<li class="vacio">No hay órdenes${filtroOrdenes ? ` en estado ${ESTADOS[filtroOrdenes].toLowerCase()}` : ''}${hayFechas ? ' creadas en esas fechas' : ''}.</li>`
+      : '<li class="vacio">No hay órdenes. Crea una eligiendo un proveedor arriba, desde una tarea con proveedor o desde el pin.</li>';
 }
 
 function htmlItemOrden(f) {
@@ -1394,6 +1442,22 @@ $('#lista-ordenes').addEventListener('click', (e) => {
   if (e.target.closest('[data-accion="ver"]')) return verOrdenGuardada(Number(li.dataset.tarea));
   abrirOrden({ tareaId: Number(li.dataset.tarea) });
 });
+
+// Filtro por fecha de creación.
+const alCambiarFechasOrden = () => {
+  render();
+  encuadrar(tiendasDeOrdenes());
+};
+$('#o-desde').addEventListener('change', alCambiarFechasOrden);
+$('#o-hasta').addEventListener('change', alCambiarFechasOrden);
+document.querySelectorAll('[data-rango-orden]').forEach((b) =>
+  b.addEventListener('click', () => {
+    const r = b.dataset.rangoOrden;
+    $('#o-desde').value = !r ? '' : r === 'hoy' ? hoy() : r === 'mes' ? hoy().slice(0, 8) + '01' : haceDias(Number(r) - 1);
+    $('#o-hasta').value = r ? hoy() : '';
+    alCambiarFechasOrden();
+  }),
+);
 
 document.querySelectorAll('.vista-ordenes button').forEach((b) =>
   b.addEventListener('click', () => {

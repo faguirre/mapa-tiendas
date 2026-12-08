@@ -248,6 +248,22 @@ input[type="date"]::-webkit-datetime-edit { padding: 0; }
 .estado-borde-abierta { border-left-color: #e0a100; }
 .estado-borde-pagada { border-left-color: #3b74d6; }
 .estado-borde-retirada { border-left-color: var(--verde); opacity: 0.75; }
+.o-fechas { margin-bottom: 12px; }
+.o-totales-lista {
+  margin: 12px 0 4px; padding: 12px 14px; border-radius: 12px; background: var(--verde-claro);
+  display: grid; gap: 4px;
+}
+.o-totales-lista:empty { display: none; }
+.o-gran-total { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; color: var(--verde); font-weight: 600; }
+.o-gran-total b { font-size: 1.5rem; color: var(--texto); }
+.o-sub-total { font-size: 0.8rem; color: var(--suave); }
+.o-por-estado { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+.o-por-estado > div {
+  background: #fff; border-radius: 8px; padding: 6px 8px; display: grid; gap: 2px; justify-items: start;
+}
+.o-por-estado b { font-size: 0.9rem; }
+.o-por-estado small { font-size: 0.72rem; color: var(--suave); }
+.o-por-estado .apagado { opacity: 0.45; }
 .o-cabeza { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .o-monto { color: var(--texto); }
 .t-orden {

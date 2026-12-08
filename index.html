@@ -13,7 +13,7 @@
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css" />
   <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.Default.css" />
-  <link rel="stylesheet" href="styles.css?v=20261208b" />
+  <link rel="stylesheet" href="styles.css?v=20261208c" />
 </head>
 <body>
   <aside id="panel" class="panel">
@@ -114,13 +114,29 @@
         <select id="o-nueva-tienda" aria-label="Proveedor de la nueva orden"><option value="">Elige un proveedor…</option></select>
         <button id="btn-nueva-orden" type="button" class="btn-primario">+ Orden</button>
       </div>
+      <div class="o-fechas filtros-cuerpo">
+        <div class="fila-2">
+          <label>Creada desde
+            <input id="o-desde" type="date" />
+          </label>
+          <label>hasta
+            <input id="o-hasta" type="date" />
+          </label>
+        </div>
+        <div class="atajos">
+          <button type="button" data-rango-orden="hoy">Hoy</button>
+          <button type="button" data-rango-orden="7">Últimos 7 días</button>
+          <button type="button" data-rango-orden="mes">Este mes</button>
+          <button type="button" data-rango-orden="" id="o-quitar-fechas" class="enlace" hidden>Quitar fechas</button>
+        </div>
+      </div>
       <div class="vista-tareas vista-ordenes" role="group" aria-label="Qué órdenes ver">
         <button type="button" data-estado="" class="activa">Todas</button>
         <button type="button" data-estado="abierta">Abiertas</button>
         <button type="button" data-estado="pagada">Pagadas</button>
         <button type="button" data-estado="retirada">Retiradas</button>
       </div>
-      <p id="o-resumen" class="conteo"></p>
+      <div id="o-totales-lista" class="o-totales-lista"></div>
       <ul id="lista-ordenes" class="lista-tareas"></ul>
     </section>
   </aside>
@@ -270,6 +286,6 @@
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
-  <script type="module" src="app.js?v=20261208b"></script>
+  <script type="module" src="app.js?v=20261208c"></script>
 </body>
 </html>
