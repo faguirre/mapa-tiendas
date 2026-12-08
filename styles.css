@@ -367,8 +367,12 @@ span.foto-grande { font-size: 2.5rem; }
 .productos-form, .direcciones-form, .links-form, .telefonos-form { border: 1px solid var(--borde); border-radius: 10px; padding: 10px 12px 12px; margin: 0; }
 .productos-form legend, .direcciones-form legend, .links-form legend, .telefonos-form legend { padding: 0 6px; font-weight: 600; font-size: 0.9rem; }
 .fila-encabezado.fila-dir, .fila-direccion {
-  display: grid; grid-template-columns: 1fr 110px 34px; gap: 6px; align-items: center;
+  display: grid; grid-template-columns: 1fr 110px 44px 34px; gap: 6px; align-items: center;
 }
+.fila-dir .centrado { text-align: center; }
+.en-mapa { display: flex; flex-direction: column; align-items: center; gap: 0; font-size: 0.7rem; color: var(--suave); cursor: pointer; }
+.en-mapa input { width: 20px; height: 20px; margin: 0; accent-color: var(--verde); cursor: pointer; }
+.fuera-mapa { color: var(--suave); font-size: 0.78rem; font-style: italic; }
 #filas-direcciones, #filas-links, #filas-telefonos { display: grid; gap: 6px; margin-bottom: 8px; }
 .fila-link { display: grid; grid-template-columns: 1fr 34px; gap: 6px; align-items: center; }
 .fila-tel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr) 34px; gap: 6px; align-items: center; }
@@ -460,7 +464,7 @@ span.foto-grande { font-size: 2.5rem; }
   }
   .fila-producto .btn-quitar { grid-column: 3; grid-row: 1; }
   .fila-producto .celda-producto { grid-column: 1 / 3; }
-  .fila-encabezado.fila-dir, .fila-direccion { grid-template-columns: 1fr 84px 30px; }
+  .fila-encabezado.fila-dir, .fila-direccion { grid-template-columns: 1fr 72px 40px 30px; }
   .dialogo { width: 100vw; max-width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; margin: 0; }
   .dialogo form { padding: 16px 16px 0; display: flex; flex-direction: column; min-height: 100%; }
   .acciones {

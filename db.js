@@ -2,7 +2,7 @@
 // Al entrar se cargan todos los datos de la cuenta en memoria: las lecturas son
 // inmediatas y cada cambio se guarda primero en Supabase y después en memoria.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261208f';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261208g';
 
 export const configurado = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const supabase = configurado ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
@@ -33,6 +33,7 @@ const aTienda = (r) => ({
 });
 const aDireccion = (r) => ({
   id: r.id, tiendaId: r.tienda_id, direccion: r.direccion, local: r.local ?? '', lat: r.lat, lng: r.lng, orden: r.orden,
+  enMapa: r.en_mapa !== false, // false: la dirección no se dibuja en el mapa (ej. una bodega lejana)
 });
 // fecha es "AAAA-MM-DD" (día local, sin hora).
 const aTarea = (r) => ({ id: r.id, texto: r.texto, fecha: r.fecha, tiendaId: r.tienda_id, hecha: r.hecha, creada: r.creada });
@@ -274,6 +275,8 @@ export const db = {
     estado.direcciones.filter((d) => d.tiendaId === tiendaId).sort((a, b) => a.orden - b.orden),
 
   direccion: (id) => estado.direcciones.find((d) => d.id === id),
+  // Las que se dibujan en el mapa (las demás siguen en la tienda, pero no se marcan ni cuentan al encuadrar).
+  direccionesEnMapa: (tiendaId) => db.direccionesDe(tiendaId).filter((d) => d.enMapa),
 
   productos: () => [...estado.productos].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')),
 
@@ -297,7 +300,7 @@ export const db = {
   tags: () => [...new Set(estado.tiendas.flatMap((t) => t.tags))].sort((a, b) => a.localeCompare(b, 'es')),
 
   // Crea o edita una tienda con sus direcciones y su lista de productos.
-  // direcciones: [{ id?, direccion, local, lat, lng }] (1 a 3).
+  // direcciones: [{ id?, direccion, local, lat, lng, enMapa? }] (1 a 3).
   // productos: [{ nombre, costo, agregado? }] (costo puede ser null).
   // Al editar, un producto que ya estaba conserva su fecha; los nuevos llevan la de hoy.
   async guardarTienda({ id, nombre, contactos = [], links = [], tags, direcciones, productos, creada }) {
@@ -318,7 +321,7 @@ export const db = {
     if (borrar.length) revisar(await supabase.from('direcciones').delete().in('id', borrar));
     const guardadas = [];
     for (const [orden, d] of direcciones.entries()) {
-      const datos = { direccion: d.direccion, local: d.local || null, lat: d.lat, lng: d.lng, orden };
+      const datos = { direccion: d.direccion, local: d.local || null, lat: d.lat, lng: d.lng, orden, en_mapa: d.enMapa !== false };
       const r = previas.some((p) => p.id === d.id)
         ? await supabase.from('direcciones').update(datos).eq('id', d.id).select().single()
         : await supabase.from('direcciones').insert({ ...datos, tienda_id: tienda.id }).select().single();
@@ -426,7 +429,7 @@ export const db = {
             .filter((d) => d.tiendaId === t.id)
             .sort((a, b) => a.orden - b.orden)
             .slice(0, 3)
-            .map(({ direccion, local, lat, lng }) => ({ direccion, local, lat, lng }))
+            .map(({ direccion, local, lat, lng, enMapa }) => ({ direccion, local, lat, lng, enMapa }))
         : [{ direccion: t.direccion, local: '', lat: t.lat, lng: t.lng }];
       const nueva = await db.guardarTienda({
         nombre: t.nombre, contactos: leerContactos(t).slice(0, 5), links: t.links ?? [], tags: t.tags ?? [], creada: t.creada,

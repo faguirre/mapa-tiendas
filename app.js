@@ -1,5 +1,5 @@
-import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261208f';
-import { CODIGO_PAIS } from './config.js?v=20261208f';
+import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261208g';
+import { CODIGO_PAIS } from './config.js?v=20261208g';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);
@@ -226,6 +226,8 @@ function tiendasFiltradas() {
 }
 
 // ---------- Dibujar ----------
+const htmlFueraDelMapa = ' <span class="fuera-mapa">· no se muestra en el mapa</span>';
+
 function htmlPopup(tienda, dir) {
   const f = leerFiltros();
   const otras = db.direccionesDe(tienda.id).filter((d) => d.id !== dir.id);
@@ -242,8 +244,8 @@ function htmlPopup(tienda, dir) {
     .join('');
   return `<div class="popup">
     <h3>${esc(tienda.nombre)}</h3>
-    <div class="dir">${linkDireccion(dir)}</div>
-    ${otras.length ? `<div class="dir">También en:</div><ul class="otras">${otras.map((d) => `<li>${linkDireccion(d)}</li>`).join('')}</ul>` : ''}
+    <div class="dir">${linkDireccion(dir)}${dir.enMapa ? '' : htmlFueraDelMapa}</div>
+    ${otras.length ? `<div class="dir">También en:</div><ul class="otras">${otras.map((d) => `<li>${linkDireccion(d)}${d.enMapa ? '' : htmlFueraDelMapa}</li>`).join('')}</ul>` : ''}
     ${htmlWhatsApp(tienda)}
     ${htmlLinks(tienda)}
     <div>${tienda.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>
@@ -287,8 +289,9 @@ function render() {
   const enMapa = tiendasEnMapa();
   grupo.clearLayers();
   marcadores.clear();
+  quitarPinSuelto();
   for (const t of enMapa) {
-    for (const d of db.direccionesDe(t.id)) {
+    for (const d of db.direccionesEnMapa(t.id)) {
       const m = L.marker([d.lat, d.lng], { title: t.nombre }).bindPopup(() => htmlPopup(t, d), opcionesPopup());
       marcadores.set(d.id, m);
       grupo.addLayer(m);
@@ -326,7 +329,7 @@ function render() {
           const masDirs = dirs.length > 1 ? ` <span class="chip">+${dirs.length - 1} dirección${dirs.length > 2 ? 'es' : ''}</span>` : '';
           return `<li data-id="${t.id}">
             <div class="nombre">${esc(t.nombre)}</div>
-            <div class="dir">${dirs[0] ? linkDireccion(dirs[0]) : ''}${masDirs}</div>
+            <div class="dir">${dirs[0] ? linkDireccion(dirs[0]) + (dirs[0].enMapa ? '' : htmlFueraDelMapa) : ''}${masDirs}</div>
             ${htmlWhatsApp(t)}
             ${htmlLinks(t)}
             ${prods.length ? `<div class="prods">${nombres}${extra}</div>` : ''}
@@ -371,7 +374,7 @@ function tiendasEnMapa() {
 }
 
 function encuadrar(tiendas) {
-  const puntos = tiendas.flatMap((t) => db.direccionesDe(t.id)).map((d) => [d.lat, d.lng]);
+  const puntos = tiendas.flatMap((t) => db.direccionesEnMapa(t.id)).map((d) => [d.lat, d.lng]);
   if (!puntos.length) return;
   if (puntos.length === 1) {
     // Al abrir la app el mapa todavía no tiene zoom (getZoom() daría undefined).
@@ -382,9 +385,33 @@ function encuadrar(tiendas) {
   }
 }
 
-// Abre el pin de una dirección (o el de la primera dirección de la tienda).
+// Pin de una dirección que no está en el mapa: aparece solo mientras se mira y se va al cerrar su popup.
+let pinSuelto = null;
+function quitarPinSuelto() {
+  if (pinSuelto) mapa.removeLayer(pinSuelto);
+  pinSuelto = null;
+}
+
+// Abre el pin de una dirección (o el de la primera dirección de la tienda que está en el mapa).
 function mostrarTienda(id, direccionId = null) {
-  const m = marcadores.get(direccionId ?? db.direccionesDe(id)[0]?.id);
+  const dirs = db.direccionesDe(id);
+  const dir = direccionId ? db.direccion(direccionId) : dirs.find((d) => d.enMapa) ?? dirs[0];
+  if (!dir) return;
+  const m = marcadores.get(dir.id);
+  if (!m && !dir.enMapa) {
+    // Dirección fuera del mapa (ej. una bodega lejana): se muestra igual, con un pin pálido de paso.
+    const tienda = db.tienda(id);
+    quitarPinSuelto();
+    cerrarPanelEnMovil();
+    const pin = L.marker([dir.lat, dir.lng], { title: tienda.nombre, opacity: 0.6 })
+      .bindPopup(() => htmlPopup(tienda, dir), opcionesPopup())
+      .addTo(mapa);
+    pin.on('popupclose', () => pinSuelto === pin && quitarPinSuelto());
+    pinSuelto = pin;
+    mapa.setView(pin.getLatLng(), Math.max(mapa.getZoom(), 16));
+    pin.openPopup();
+    return;
+  }
   if (!m) return;
   cerrarPanelEnMovil();
   grupo.zoomToShowLayer(m, () => {
@@ -434,6 +461,7 @@ function agregarDireccion(d = {}) {
   fila.innerHTML = `
     <input class="in-dir" autocomplete="off" placeholder="Calle, número, comuna/ciudad" value="${esc(d.direccion ?? '')}" />
     <input class="in-local" autocomplete="off" placeholder="Ej: 214" value="${esc(d.local ?? '')}" />
+    <label class="en-mapa" title="Mostrar esta dirección en el mapa"><input type="checkbox" class="in-mapa"${d.enMapa === false ? '' : ' checked'} /></label>
     <button type="button" class="btn-quitar" aria-label="Quitar dirección">✕</button>`;
   filasDir.append(fila);
   actualizarBotonDir();
@@ -603,6 +631,7 @@ form.addEventListener('submit', async (e) => {
       id: fila.dataset.id ? Number(fila.dataset.id) : undefined,
       direccion: fila.querySelector('.in-dir').value.trim(),
       local: fila.querySelector('.in-local').value.trim(),
+      enMapa: fila.querySelector('.in-mapa').checked,
     }))
     .filter((d) => d.direccion);
   if (!direcciones.length) return errorFormulario('Falta la dirección.'), filasDir.querySelector('.in-dir').focus();
