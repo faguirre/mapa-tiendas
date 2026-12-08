@@ -1,5 +1,5 @@
-import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261207b';
-import { CODIGO_PAIS } from './config.js?v=20261207b';
+import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261208a';
+import { CODIGO_PAIS } from './config.js?v=20261208a';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);
@@ -124,6 +124,9 @@ const htmlLinks = (tienda) =>
         .join('')}</div>`
     : '';
 
+// "📦 20-30 por embalaje" (el embalaje es de cada proveedor).
+const htmlEmbalaje = (embalaje) => (embalaje ? `<span class="embalaje">📦 ${esc(embalaje)} por embalaje</span>` : '');
+
 const textoLocal = (local) => (/^local\b/i.test(local) ? local : `Local ${local}`);
 const textoDireccion = (d) =>
   d.local ? `${esc(d.direccion)} · <span class="local">${esc(textoLocal(d.local))}</span>` : esc(d.direccion);
@@ -210,7 +213,7 @@ function htmlPopup(tienda, dir) {
     .map((v) => {
       const marca = f.producto && coincideProducto(f, v.producto.nombre);
       return `<tr>
-        <td>${db.urlImagen(v.productoId) ? htmlFoto(v.productoId, 'mini', false) : ''}${marca ? `<span class="marca">${esc(v.producto.nombre)}</span>` : esc(v.producto.nombre)}</td>
+        <td>${db.urlImagen(v.productoId) ? htmlFoto(v.productoId, 'mini', false) : ''}${marca ? `<span class="marca">${esc(v.producto.nombre)}</span>` : esc(v.producto.nombre)}${htmlEmbalaje(v.embalaje)}</td>
         <td class="num">${fmtCosto(v.costo)}</td>
         <td class="fecha">${fmtFecha(v.agregado)}</td>
       </tr>`;
@@ -377,7 +380,7 @@ const form = $('#form-tienda');
 const filas = $('#filas-productos');
 let editandoId = null;
 
-function agregarFila(nombre = '', costo = '') {
+function agregarFila(nombre = '', costo = '', embalaje = '') {
   const ultima = filas.lastElementChild;
   if (!nombre && ultima && !ultima.querySelector('.in-nombre').value.trim()) return ultima; // ya hay una vacía
   const fila = document.createElement('div');
@@ -387,7 +390,10 @@ function agregarFila(nombre = '', costo = '') {
       <input class="in-nombre" list="lista-productos" placeholder="Producto" autocomplete="off" value="${esc(nombre)}" />
       <span class="nuevo" hidden>nuevo</span>
     </div>
-    <input class="in-costo" inputmode="decimal" placeholder="$" autocomplete="off" value="${esc(costo)}" />
+    <label class="campo-fila"><span class="solo-movil">Costo <span class="opcional">(opcional)</span></span>
+      <input class="in-costo" inputmode="decimal" placeholder="$" autocomplete="off" value="${esc(costo)}" /></label>
+    <label class="campo-fila"><span class="solo-movil">Unid. por embalaje</span>
+      <input class="in-embalaje" placeholder="Ej: 20-30" maxlength="40" autocomplete="off" value="${esc(embalaje)}" /></label>
     <button type="button" class="btn-quitar" aria-label="Quitar producto">✕</button>`;
   filas.append(fila);
   return fila;
@@ -522,7 +528,7 @@ function abrirFormulario(tienda = null) {
   if (!filasDir.children.length) agregarDireccion();
   if (tienda) {
     for (const v of db.productosDeTienda(tienda.id)) {
-      agregarFila(v.producto.nombre, v.costo == null ? '' : fmtNumero.format(v.costo));
+      agregarFila(v.producto.nombre, v.costo == null ? '' : fmtNumero.format(v.costo), v.embalaje);
     }
   }
   agregarFila();
@@ -594,7 +600,8 @@ form.addEventListener('submit', async (e) => {
       fila.querySelector('.in-costo').focus();
       return errorFormulario(`El costo de "${nombreProd}" no es un número.`);
     }
-    productos.push({ nombre: nombreProd, costo });
+    const embalaje = fila.querySelector('.in-embalaje').value.trim().replace(/\s+/g, ' ');
+    productos.push({ nombre: nombreProd, costo, embalaje });
   }
 
   // Ubicación de cada dirección: si no cambió al editar, se deja donde está.
@@ -1202,7 +1209,7 @@ function renderOrdenes() {
 
 function htmlItemOrden(f) {
   return `<div class="o-item" data-producto="${f.productoId}">
-    <div class="o-nombre">${htmlFoto(f.productoId)}<span>${esc(f.nombre)}</span></div>
+    <div class="o-nombre">${htmlFoto(f.productoId)}<span>${esc(f.nombre)}${htmlEmbalaje(f.embalaje)}</span></div>
     <label>Costo <input class="in-precio" inputmode="decimal" autocomplete="off" placeholder="$" value="${f.precio == null ? '' : fmtNumero.format(f.precio)}" /></label>
     <label>Cantidad <input class="in-cant" type="number" inputmode="decimal" min="0" step="any" placeholder="0" value="${f.cantidad ?? ''}" /></label>
     <div class="o-sub"></div>
@@ -1230,7 +1237,7 @@ function abrirOrden({ tareaId = null, tiendaId = null }) {
   const items = orden ? db.itemsDeOrden(orden.id) : [];
   const filasOrden = db.productosDeTienda(idTienda).map((v) => {
     const it = items.find((i) => i.productoId === v.productoId);
-    return { productoId: v.productoId, nombre: v.producto.nombre, precio: it ? it.precio : v.costo, cantidad: it?.cantidad };
+    return { productoId: v.productoId, nombre: v.producto.nombre, precio: it ? it.precio : v.costo, cantidad: it?.cantidad, embalaje: v.embalaje };
   });
   for (const it of items) {
     if (!filasOrden.some((f) => f.productoId === it.productoId)) {
@@ -1377,6 +1384,7 @@ document.querySelectorAll('.vista-ordenes button').forEach((b) =>
 function verOrden(datos) {
   const tienda = db.tienda(datos.tiendaId);
   const nombreDe = (id) => db.productos().find((p) => p.id === id)?.nombre ?? '';
+  const embalajeDe = (id) => db.productosDeTienda(datos.tiendaId).find((v) => v.productoId === id)?.embalaje ?? '';
   $('#vo-proveedor').textContent = tienda?.nombre ?? '';
   const f = aFechaLocal(datos.fecha);
   $('#vo-fecha').innerHTML = `${esc(f.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))} ${htmlEstado(datos.estado)}`;
@@ -1391,6 +1399,7 @@ function verOrden(datos) {
         ${htmlFoto(i.productoId, 'grande', false)}
         <div class="vo-info">
           <div class="vo-nombre">${esc(nombreDe(i.productoId))}</div>
+          ${htmlEmbalaje(embalajeDe(i.productoId))}
           <div class="vo-cant"><span>Cantidad</span> ${fmtNumero.format(i.cantidad)}</div>
           ${precio ? `<div class="vo-precio">${precio}</div>` : ''}
         </div>

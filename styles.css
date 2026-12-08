@@ -368,8 +368,11 @@ span.foto-grande { font-size: 2.5rem; }
 .popup .otras { font-size: 0.8rem; color: var(--suave); margin: 4px 0; padding-left: 16px; }
 .popup .local, .lista .local { color: var(--texto); font-weight: 600; }
 .fila-encabezado, .fila-producto {
-  display: grid; grid-template-columns: 1fr 120px 34px; gap: 6px; align-items: center;
+  display: grid; grid-template-columns: minmax(0, 1fr) 110px 96px 34px; gap: 6px; align-items: end;
 }
+.campo-fila { gap: 2px; font-size: 0.72rem; }
+.embalaje { display: block; font-size: 0.75rem; font-weight: 500; color: var(--suave); margin-top: 1px; }
+.vo-info .embalaje { font-size: 0.85rem; margin-top: 3px; }
 .fila-encabezado { font-size: 0.75rem; color: var(--suave); margin-bottom: 4px; }
 #filas-productos { display: grid; gap: 6px; margin-bottom: 8px; }
 .celda-producto { position: relative; }
@@ -432,7 +435,13 @@ span.foto-grande { font-size: 2.5rem; }
   .aviso { left: 50%; top: calc(10px + env(safe-area-inset-top)); }
 
   /* Formulario a pantalla completa con Guardar siempre a mano. */
-  .fila-encabezado, .fila-producto { grid-template-columns: 1fr 96px 30px; }
+  /* En el celular: el nombre en su línea y debajo costo y embalaje. */
+  .productos-form .fila-encabezado { display: none; }
+  .fila-producto {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 30px; padding-bottom: 8px; border-bottom: 1px dashed var(--borde);
+  }
+  .fila-producto .btn-quitar { grid-column: 3; grid-row: 1; }
+  .fila-producto .celda-producto { grid-column: 1 / 3; }
   .fila-encabezado.fila-dir, .fila-direccion { grid-template-columns: 1fr 84px 30px; }
   .dialogo { width: 100vw; max-width: 100vw; max-height: 100dvh; height: 100dvh; border-radius: 0; margin: 0; }
   .dialogo form { padding: 16px 16px 0; display: flex; flex-direction: column; min-height: 100%; }

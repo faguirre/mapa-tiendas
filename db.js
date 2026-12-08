@@ -2,7 +2,7 @@
 // Al entrar se cargan todos los datos de la cuenta en memoria: las lecturas son
 // inmediatas y cada cambio se guarda primero en Supabase y después en memoria.
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261207b';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=20261208a';
 
 export const configurado = Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
 export const supabase = configurado ? createClient(SUPABASE_URL, SUPABASE_ANON_KEY) : null;
@@ -39,6 +39,7 @@ const aTarea = (r) => ({ id: r.id, texto: r.texto, fecha: r.fecha, tiendaId: r.t
 const aProducto = (r) => ({ id: r.id, nombre: r.nombre, imagen: r.imagen ?? null, creado: r.creado });
 const aVinculo = (r) => ({
   tiendaId: r.tienda_id, productoId: r.producto_id, costo: r.costo == null ? null : Number(r.costo), agregado: r.agregado,
+  embalaje: r.embalaje ?? '', // unidades por embalaje en este proveedor: "20" o "20-30"
 });
 const aOrden = (r) => ({ id: r.id, tareaId: r.tarea_id, tiendaId: r.tienda_id, estado: r.estado, creada: r.creada });
 const aItem = (r) => ({
@@ -342,6 +343,7 @@ export const db = {
         tienda_id: tienda.id,
         producto_id: productoId,
         costo: p.costo,
+        embalaje: p.embalaje || null,
         agregado: previo ? previo.agregado : p.agregado ?? ahora,
       };
     });
@@ -417,7 +419,7 @@ export const db = {
     for (const t of datos.tiendas) {
       const productos = datos.tiendaProductos
         .filter((tp) => tp.tiendaId === t.id && nombreDe.has(tp.productoId))
-        .map((tp) => ({ nombre: nombreDe.get(tp.productoId), costo: tp.costo ?? null, agregado: tp.agregado }));
+        .map((tp) => ({ nombre: nombreDe.get(tp.productoId), costo: tp.costo ?? null, embalaje: tp.embalaje ?? '', agregado: tp.agregado }));
       // Los respaldos viejos traen una sola dirección dentro de la tienda.
       const direcciones = Array.isArray(datos.direcciones)
         ? datos.direcciones
