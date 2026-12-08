@@ -1,5 +1,5 @@
-import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261208d';
-import { CODIGO_PAIS } from './config.js?v=20261208d';
+import { db, normalizar, supabase, configurado, CLAVE_LOCAL } from './db.js?v=20261208e';
+import { CODIGO_PAIS } from './config.js?v=20261208e';
 
 // ---------- Utilidades ----------
 const $ = (sel) => document.querySelector(sel);
@@ -128,6 +128,22 @@ const htmlLinks = (tienda) =>
 const htmlEmbalaje = (embalaje) => (embalaje ? `<span class="embalaje">📦 ${esc(embalaje)} por embalaje</span>` : '');
 
 const textoLocal = (local) => (/^local\b/i.test(local) ? local : `Local ${local}`);
+// Enlace que abre la app de mapas del teléfono en el punto del pin (para navegar hasta ahí).
+// iPhone: Mapas de Apple. Android: la app de mapas predeterminada (Google Maps, Waze…). Computador: Google Maps.
+function urlMapas(d, nombre) {
+  const punto = `${d.lat},${d.lng}`;
+  const ua = navigator.userAgent;
+  const esIOS = /iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  if (esIOS) return `https://maps.apple.com/?ll=${punto}&q=${encodeURIComponent(nombre)}`;
+  if (/Android/.test(ua)) return `geo:${punto}?q=${punto}(${encodeURIComponent(nombre)})`;
+  return `https://www.google.com/maps/search/?api=1&query=${punto}`;
+}
+const linkDireccion = (d, nombre) => {
+  const url = urlMapas(d, nombre);
+  const destino = url.startsWith('http') ? ' target="_blank" rel="noopener"' : '';
+  return `<a class="dir-link" href="${esc(url)}"${destino} title="Abrir en la app de mapas">🧭 ${textoDireccion(d)}</a>`;
+};
+
 const textoDireccion = (d) =>
   d.local ? `${esc(d.direccion)} · <span class="local">${esc(textoLocal(d.local))}</span>` : esc(d.direccion);
 
@@ -226,8 +242,8 @@ function htmlPopup(tienda, dir) {
     .join('');
   return `<div class="popup">
     <h3>${esc(tienda.nombre)}</h3>
-    <div class="dir">${textoDireccion(dir)}</div>
-    ${otras.length ? `<div class="dir">También en:</div><ul class="otras">${otras.map((d) => `<li>${textoDireccion(d)}</li>`).join('')}</ul>` : ''}
+    <div class="dir">${linkDireccion(dir, tienda.nombre)}</div>
+    ${otras.length ? `<div class="dir">También en:</div><ul class="otras">${otras.map((d) => `<li>${linkDireccion(d, tienda.nombre)}</li>`).join('')}</ul>` : ''}
     ${htmlWhatsApp(tienda)}
     ${htmlLinks(tienda)}
     <div>${tienda.tags.map((t) => `<span class="chip">${esc(t)}</span>`).join('')}</div>
@@ -310,7 +326,7 @@ function render() {
           const masDirs = dirs.length > 1 ? ` <span class="chip">+${dirs.length - 1} dirección${dirs.length > 2 ? 'es' : ''}</span>` : '';
           return `<li data-id="${t.id}">
             <div class="nombre">${esc(t.nombre)}</div>
-            <div class="dir">${dirs[0] ? textoDireccion(dirs[0]) : ''}${masDirs}</div>
+            <div class="dir">${dirs[0] ? linkDireccion(dirs[0], t.nombre) : ''}${masDirs}</div>
             ${htmlWhatsApp(t)}
             ${htmlLinks(t)}
             ${prods.length ? `<div class="prods">${nombres}${extra}</div>` : ''}

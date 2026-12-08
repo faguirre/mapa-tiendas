@@ -155,6 +155,8 @@ input[type="date"]::-webkit-datetime-edit { padding: 0; }
 .lista li:hover { border-color: var(--verde); background: var(--verde-claro); }
 .lista .nombre { font-weight: 600; }
 .lista .dir { font-size: 0.8rem; color: var(--suave); }
+.dir-link { color: inherit; text-decoration: underline dotted; text-underline-offset: 3px; }
+.dir-link:hover { color: var(--verde); }
 .lista .prods { font-size: 0.8rem; margin-top: 4px; }
 .lista .prods .costo { color: var(--verde, #1f6f5c); font-weight: 600; white-space: nowrap; }
 
